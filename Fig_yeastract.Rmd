@@ -243,6 +243,24 @@ save(regmats, file = "data_files/RegulatoryMatrices.RData")
 ### How many regulatory connections are found in both each environment and YPD?
 
 ```{r regdf}
+# helper for plotting function
+getPlasticityGroup <- function(.cer, .par) {
+  if (.cer == 0 & .par == 0) {
+    return("conserved static")
+  }
+  if (.cer == .par) {
+    return("conserved plastic")
+  }
+  if (.cer == 0) {
+    return("Spar-unique")
+  }
+  if (.par == 0) {
+    return("Scer-unique")
+  }
+  else {
+    return("reversal")
+    }
+}
 # creating regdf, each regulator (non-zero rowSum in at least one environment),
 # sum and list of its targets, environments it's active in
 regdf <- map2(regmats, names(regmats), .f = \(x, y) {
@@ -354,26 +372,6 @@ Proportions of incoming and outgoing connections by plasticity group. Barplots w
 5) plasticity reversal
 (YPD and env-specific connections in each)
 
-```{r getPlasticityGroup}
-# helper for plotting function
-getPlasticityGroup <- function(.cer, .par) {
-  if (.cer == 0 & .par == 0) {
-    return("conserved static")
-  }
-  if (.cer == .par) {
-    return("conserved plastic")
-  }
-  if (.cer == 0) {
-    return("Spar-unique")
-  }
-  if (.par == 0) {
-    return("Scer-unique")
-  }
-  else {
-    return("reversal")
-    }
-}
-```
 
 Plotting (very large amount of dplyr-ing the plot dataframe):
 
@@ -740,11 +738,362 @@ plotHomeAndAltEnvironments(.tf_common = test_tf, .e = test_home, .e2 = test_alt,
                            .reg_idxs = test_idxs, .regulon_normalization = "log2")
 ```
 
-## Target vs regulator plasticity divergence
+# Getting paths to each target gene
 
-In the three examples above, we see that the regulons appear to have more conserved plasticity than their regulators, especially in the home environment. How common is this?
+```{r}
+all_nodes <- yeastract_lookup |> pull(common)
+path_list <- purrr::map(ExperimentNames, \(e) {
+  g <- getConnectedGraph(regmats[[e]])
+  reg_nodes <- tfdf |> filter(experiment == e) |>
+    left_join(yeastract_lookup,
+              by = c("gene_name"="systematic")) |> pull(common)
+  reg_to_all_counts <- purrr::map(reg_nodes, \(r) {
+    paths <- all_simple_paths(g, from = r, mode = "out")
+    end_nodes <- sapply(paths, \(p) tail(names(p), 1)) # getting just the end of the path
+    return(table(factor(end_nodes, levels = all_nodes)))
+  }) 
+  names(reg_to_all_counts) <- reg_nodes
+  return(reg_to_all_counts)
+})
+names(path_list) <- ExperimentNames
+pathdf <- purrr::map2(path_list, names(path_list), \(p, e) {
+  #all_nodes <- names(p[[1]])
+  p_df <- purrr::reduce(p, .f = bind_rows)
+  p_df$regulator <- names(p)
+  p_df$environment <- e
+  outdf <- p_df |> pivot_longer(cols = all_of(all_nodes),
+                                names_to = "target",
+                                values_to = "nPaths")
+  return(outdf)
+}) |> purrr::reduce(.f = bind_rows) 
+# adding regulator plasticity
+test <- pathdf |> 
+  left_join(dplyr::select(yeastract_lookup, common, systematic),
+            by = c("regulator"="common")) |> 
+  dplyr::rename(c("regulator_systematic"="systematic")) |> 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c("environment"="experiment", 
+                   "regulator_systematic"="gene_name")) |> 
+  dplyr::rename("regulator_plasticity"="plasticity")
+# adding target plasticity
+test <- test |> 
+  left_join(dplyr::select(yeastract_lookup, common, systematic),
+            by = c("target"="common")) |> 
+  dplyr::rename(c("target_systematic"="systematic")) |> 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c("environment"="experiment", 
+                   "target_systematic"="gene_name")) |> 
+  dplyr::rename("target_plasticity"="plasticity")
+```
 
-Paired prop diff tests rather than pct divergent plasticity
+Stacked bars of plasticity conservation for genes with and without paths from regulators
+
+```{r}
+plotdf <- test |> group_by(target, target_plasticity,
+                           environment, regulator_plasticity) |> 
+  summarize(nPaths = sum(nPaths)) |> 
+  pivot_wider(id_cols = c("target", "target_plasticity", "environment"),
+              names_from = "regulator_plasticity",
+              values_from = "nPaths") |> 
+  drop_na() # NA are lowly expressed genes in finaldf
+plotdf$hasPath <- plotdf$conserved + plotdf$diverged > 0
+plotdf_counts <- plotdf |> group_by(environment, hasPath) |> 
+  summarise(n = n())
+ggplot(plotdf, aes(x = hasPath)) +
+  geom_bar(aes(fill = target_plasticity),
+           position = "fill", stat = "count") +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  ylab("proportion of genes") +
+  scale_fill_manual(values = c("conserved"="grey80",
+                               "diverged"="grey20")) +
+  theme_classic() +
+  ylim(c(0, 1.3)) +
+  geom_text(data = plotdf_counts,
+             aes(x = hasPath, y = 1.2,
+                 label = paste0("n = ", n)))
+```
+
+# Target vs regulator plasticity divergence
+
+In the three examples above, we see that the regulons appear to have more conserved plasticity than their regulators, but this isn't necessarily true anymore outside the home environment. How general is this pattern?
+
+## Logit models
+
+In these models, we will assess if plasticity divergence can be predicted for target genes based on the number of diverged vs conserved regulators that have a path to each target (for genes that are the targets of at least one path) or simply the status of whether or not the gene is targeted by any regulators.
+
+$$ D_{ij} \sim E_j + nDivRegs_{ij} + nConsRegs_{ij} + hasPath_{ij} $$
+
+```{r}
+library(dotwhisker)
+library(broom.mixed)
+library(lme4)
+dw_xlims <- c(-0.1, 0.7)
+moddf <- plotdf |> mutate(
+  target_plasticity = if_else(target_plasticity == "conserved",
+                              true = 1, false = 0))
+mod <- glmer(target_plasticity ~ conserved + 
+               diverged + hasPath + (1|environment) + (1|hasPath:environment),
+                data = moddf, family = binomial(link = "logit"))
+home_df <- tidy(mod, effects = "fixed", conf.int = TRUE) 
+p_home <- home_df |> 
+  dwplot(vline = geom_vline(xintercept = 0, linetype = "dashed",
+                            color = "grey20"),
+         dot_args = list(color = "black"),
+         whisker_args = list(color = "black")) +
+  theme_bw() +
+  theme(legend.position = "none") +
+  xlim(dw_xlims) +
+  ggtitle("Probability of plasticity divergence\nin the home environment")
+```
+Repeating but replacing target plasticity with 
+
+```{r}
+consdf <- plotdf |> filter(target_plasticity == "conserved") |>
+  dplyr::select(target, environment) |> group_by(target) |> 
+  summarise(cons_e_list = list(environment))
+moddf <- plotdf |> left_join(y = consdf, 
+                             by = "target",
+                             relationship = "many-to-one") |> 
+  mutate(nConsAlt = length(setdiff(x = unlist(cons_e_list), 
+                                   y = environment))) |> 
+  unique()
+library(RColorBrewer)
+plotdf_counts <- moddf |> group_by(environment, hasPath) |> 
+  summarise(n = n())
+ggplot(moddf, aes(x = hasPath)) +
+  geom_bar(aes(fill = factor(nConsAlt)), stat = "count",
+           position = "fill") +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  scale_fill_brewer(palette = "Greens") +
+  xlab("has path from regulator in home environment") +
+  labs(fill = "number of alternative\nenvironments with\nconserved plasticity") +
+  theme_classic() +
+  geom_text(data = plotdf_counts,
+             aes(x = hasPath, y = 1.2,
+                 label = paste0("n = ", n)))
+```
+
+
+```{r}
+mod <- glmer(cbind(nConsAlt, 5 - nConsAlt) ~ conserved + 
+               diverged + hasPath + (1|environment) + (1|hasPath:environment),
+                data = moddf, family = binomial(link = "logit"))
+alt_df <- tidy(mod, effects = "fixed", conf.int = TRUE)
+p_alt <- alt_df |> 
+  dwplot(vline = geom_vline(xintercept = 0, linetype = "dashed",
+                            color = "grey20"),
+         dot_args = list(color = "black"),
+         whisker_args = list(color = "black")) +
+  theme_bw() + 
+  xlim(dw_xlims) +
+  ggtitle("Probability of plasticity divergence\nin the five alternative environments")
+```
+
+Outputting figure
+
+```{r}
+ggarrange(p_home, p_alt, nrow = 2, ncol = 1)
+ggsave("paper_figures/Yeastract/home_alt_dwplot.pdf", width = 5, height = 7)
+```
+
+## Supplemental Table 4: regulators and their regulons in each environment
+
+```{r supp4-regulator-regulon}
+plotdf <- tfdf |> dplyr::rename(c("home"="experiment", "tf"="gene_name"))
+# dataframe of fraction conserved plasticity in each environment (same starting code as from regulon-pct-conserved-plasticity)
+consplastdf <- purrr::map2(plotdf$tf, plotdf$home, \(tf, h) {
+  home_mat <- regmats[[h]]
+  h_idxs <- finaldf |> filter(experiment == h) |> 
+    dplyr::select(gene_name) |> pull()
+  regulon_idxs <- intersect(colnames(home_mat)[home_mat[tf,] > 0], h_idxs)
+  outdf <- purrr::map(ExperimentNames, \(e) {
+    e_plast_genes <- finaldf |>
+      filter(experiment == e & plasticity == "conserved") |>
+      dplyr::select(gene_name) |> pull()
+    e_genedf <- tibble(tf = tf,
+                       home = h,
+                       experiment = e,
+                       n = length(regulon_idxs),
+                       nConsPlast = sum(regulon_idxs %in% e_plast_genes))
+    return(e_genedf)
+  }) |> purrr::reduce(.f = bind_rows)
+  return(outdf)
+}) |> purrr::reduce(.f = bind_rows) |> 
+  mutate(pct_cons_plast = nConsPlast/n) |> 
+  dplyr::select(tf, home, experiment, pct_cons_plast) |> 
+  pivot_wider(id_cols = c("tf", "home"),
+              names_from = "experiment",
+              values_from = "pct_cons_plast",
+              names_prefix = "percent_conserved_plasticity_")
+suppTable4 <- tfdf |> dplyr::rename(c("home"="experiment", "tf"="gene_name", 
+                               "regulon_size"="out_degree_e", 
+                               "log2foldChange_parents"="effect_size_species",
+                               "log2foldChange_hybrid"="effect_size_allele",
+                               "padj_parents"="padj_species",
+                               "padj_hybrid"="padj_allele")) |> 
+  left_join(y = dplyr::select(yeastract_lookup, 
+                       common, systematic), 
+            by = c("tf"="systematic")) |> 
+  dplyr::select(home, tf, common, regulon_size,
+         log2foldChange_parents,
+         log2foldChange_hybrid,
+         padj_parents, padj_hybrid, plasticity, 
+         cor_parents, cor_hybrid, cor_scer, cor_spar) |> 
+  left_join(y = consplastdf, by = c("tf", "home"))
+```
+
+Writing supp table to csv:
+
+```{r supp4-csv}
+# write_csv(suppTable4, file = "data_files/Supplementary_Table4.csv",
+#           col_names = TRUE)
+```
+
+### Fraction of regulator targets with conserved vs diverged plasticity
+
+```{r pct-div-plast-per-TF-table}
+plotdf <- regdf |> filter(environment != "YPD") |> 
+  inner_join(dplyr::select(finaldf, gene_name, experiment),
+                             by = c("regulator"="gene_name",
+                                    "environment"="experiment")) |> 
+  inner_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+                             by = c("target"="gene_name",
+                                    "environment"="experiment")) |> 
+  group_by(regulator_common, regulator) |> 
+  summarise(nTargets = length(unique(target)),
+            nTargets_nonunique = n(), # some might be the same target in multiple environments. This won't affect pctDivPlast as long as we count them twice in the denominator, but it will affect our filter. We want 20 unique targets as our cutoff.
+            nDivPlast = sum(plasticity == "diverged", na.rm = TRUE)) |> 
+  filter(nTargets >= 20) |> 
+  mutate(pctDivPlast = nDivPlast/nTargets_nonunique) 
+plotdf |> 
+  arrange(desc(pctDivPlast))
+div30regulators <- plotdf |> filter(pctDivPlast > 0.3) |> 
+  dplyr::select(regulator) |> pull()
+```
+
+```{r pct-div-plast-per-TF-plot}
+p <- ggplot(plotdf, aes(x = nTargets, y = pctDivPlast)) + 
+  geom_point(alpha = 0.5, aes(color = pctDivPlast > 0.3)) +
+  geom_text(data = filter(plotdf, pctDivPlast > 0.3),
+            aes(label = regulator_common, color = pctDivPlast > 0.3), 
+            check_overlap = FALSE, position = position_jitter(width = 0, height = 0.03,
+                                                              seed = 4),
+            size = 3) +
+  # geom_text(data = filter(plotdf, pctDivPlast <= 0.3),
+  #           aes(label = regulator_common, color = pctDivPlast > 0.3), 
+  #           check_overlap = TRUE, nudge_x = 0, nudge_y = 0.02, size = 3.5) +
+  geom_hline(yintercept = 0.3, alpha = 0.5) +
+  scale_color_manual(values = c("TRUE"="red", "FALSE"="black")) +
+  theme_classic() +
+  theme(legend.position = "none") +
+  ylab("proportion") +
+  ggtitle("proportion of regulatory targets\nwith diverged plasticity")
+p
+```
+
+pdf for figure:
+```{r pct-div-plast-per-TF-pdf}
+pdf("paper_figures/Yeastract/pctDivergedPlasticityPerTF.pdf",
+    width = 3, height = 3)
+p
+dev.off()
+```
+
+Any cis-diverging regulators with more than 30% diverged targets?
+
+```{r cis-regulators}
+dplyr::select(finaldf, gene_name, experiment,
+                              cor_scer, cor_spar, cor_hybrid,
+                              effect_size_allele, padj_allele) |> 
+  filter(gene_name %in% div30regulators) |> 
+  group_by(gene_name) |> 
+  summarise(nEnvLevDiv= sum(padj_allele < 0.05),
+            levDir = mean(effect_size_allele)) |> 
+  dplyr::arrange(desc(nEnvLevDiv)) |> 
+  left_join(yeastract_lookup, by = c("gene_name"="systematic"))
+```
+
+```{r PHO4}
+plotEnvironments("YFR034C", .quartet = TRUE)
+```
+```{r YRR1}
+plotEnvironments("YOR162C", .quartet = TRUE)
+```
+
+Subset of regdf only including regulons with > 30% diverged plasticity genes, for GO analysis:
+
+```{r GOdf}
+GOdf <- regdf |> filter(regulator %in% div30regulators & environment != "YPD") |> 
+  arrange(regulator_common)
+GOdf|> dplyr::select(regulator_common, environment) |> table()
+# writing to RData file (we'll write it to a csv for Supp materials in GO script)
+save(GOdf, file = "data_files/GOinput.RData")
+
+# conserved regulators
+GOdf_conserved <- regdf |> filter(!(regulator %in% div30regulators) & environment != "YPD") |> 
+  arrange(regulator_common)
+GOdf_conserved |> dplyr::select(regulator_common, environment) |> table()
+save(GOdf_conserved, file = "data_files/GOinputConserved.RData")
+```
+How overlapping are the regulons of the PDR regulators?
+
+```{r regulon-overlap}
+plotdf <- regdf |> 
+  filter((regulator_common %in% c("PDR1", "PDR3", "RPN4", "YAP1") & environment == "CC") | 
+           (regulator_common == "YRR1" & environment %in% c("CC", "HAP4"))) |>
+  dplyr::select(regulator_common, target) |> unique()
+makeUpsetPlot(plotdf, 
+              .group_name = "regulator_common", 
+              .group_members = c("PDR1", "PDR3", "RPN4", "YAP1", "YRR1"),
+              .item_names = "target", .min_comb_size = 1)
+
+# what if you filter for targets with diverged plasticity?
+plotdf <- regdf |> 
+  filter((regulator_common %in% c("PDR1", "PDR3", "RPN4", "YAP1") & environment == "CC") | 
+           (regulator_common == "YRR1" & environment %in% c("CC", "HAP4"))) |>
+  left_join(y = dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c("target"="gene_name", "environment"="experiment")) |> 
+  filter(plasticity == "diverged") |> 
+  dplyr::select(regulator_common, target) |> unique()
+makeUpsetPlot(plotdf, 
+              .group_name = "regulator_common", 
+              .group_members = c("PDR1", "PDR3", "RPN4", "YAP1", "YRR1"),
+              .item_names = "target", .min_comb_size = 1)
+```
+
+
+## Investigating interesting examples from GO results
+
+YRR1 has strongly divergent regulons, it controls more genes in CC than HAP4, but looking at HAP4 first
+
+```{r regulon-avg-expr-examples-YRR1-HAP4, warning=FALSE}
+### genes associated with transport in YRR1 regulon in Diauxic Shift:
+# YRR1, PDR1 and 3, YAP1, and IXR1 all regulate FLR1, YBR008C
+p_FLR1 <- plotGenes("YBR008C", .quartet = TRUE, .experiment_name = "HAP4", 
+                    .plot_titles = c("FLR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+# YOR1 has reversed plasticity in hybrid, (low-varying in Spar parent):
+p_YOR1 <- plotGenes("YGR281W", .quartet = TRUE, .experiment_name = "HAP4",
+                    .plot_titles = c("YOR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+# SEC28 and PTR2 decrease after Diauxic shift in Scer, PTR2 has divergent plasticity in cis!
+p_SEC28 <- plotGenes("YIL076W", .quartet = TRUE, .experiment_name = "HAP4",
+                     .plot_titles = c("SEC28, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+p_PTR2 <- plotGenes("YKR093W", .quartet = TRUE, .experiment_name = "HAP4",
+                    .plot_titles = c("PTR2, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+# TPO1, slightly more of a decrease in Spar, also seems to be plasticity divergence in cis
+p_TPO1 <- plotGenes("YLL028W", .quartet = TRUE, .experiment_name = "HAP4",
+                    .plot_titles = c("TPO1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+# PDR12, similar to TPO1, but it starts from a higher level in Spar
+p_PDR12 <- plotGenes("YPL058C", .quartet = TRUE, .experiment_name = "HAP4",
+                     .plot_titles = c("PDR12, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
+ggarrange(p_FLR1, p_YOR1, p_SEC28, p_PTR2, p_TPO1, p_PDR12,
+          nrow = 1, ncol = 6)
+```
+
+## Archive below:
+
+## Paired prop diff tests rather than pct divergent plasticity
 
 ```{r}
 set.seed(23)
@@ -1507,200 +1856,7 @@ pdf("paper_figures/Yeastract/histogram_allEnv.pdf",
 p + theme(legend.position = "none")
 dev.off()
 ```
-## Supplemental Table 4: regulators and their regulons in each environment
 
-```{r supp4-regulator-regulon}
-plotdf <- tfdf |> dplyr::rename(c("home"="experiment", "tf"="gene_name"))
-# dataframe of fraction conserved plasticity in each environment (same starting code as from regulon-pct-conserved-plasticity)
-consplastdf <- purrr::map2(plotdf$tf, plotdf$home, \(tf, h) {
-  home_mat <- regmats[[h]]
-  h_idxs <- finaldf |> filter(experiment == h) |> 
-    dplyr::select(gene_name) |> pull()
-  regulon_idxs <- intersect(colnames(home_mat)[home_mat[tf,] > 0], h_idxs)
-  outdf <- purrr::map(ExperimentNames, \(e) {
-    e_plast_genes <- finaldf |>
-      filter(experiment == e & plasticity == "conserved") |>
-      dplyr::select(gene_name) |> pull()
-    e_genedf <- tibble(tf = tf,
-                       home = h,
-                       experiment = e,
-                       n = length(regulon_idxs),
-                       nConsPlast = sum(regulon_idxs %in% e_plast_genes))
-    return(e_genedf)
-  }) |> purrr::reduce(.f = bind_rows)
-  return(outdf)
-}) |> purrr::reduce(.f = bind_rows) |> 
-  mutate(pct_cons_plast = nConsPlast/n) |> 
-  dplyr::select(tf, home, experiment, pct_cons_plast) |> 
-  pivot_wider(id_cols = c("tf", "home"),
-              names_from = "experiment",
-              values_from = "pct_cons_plast",
-              names_prefix = "percent_conserved_plasticity_")
-suppTable4 <- tfdf |> dplyr::rename(c("home"="experiment", "tf"="gene_name", 
-                               "regulon_size"="out_degree_e", 
-                               "log2foldChange_parents"="effect_size_species",
-                               "log2foldChange_hybrid"="effect_size_allele",
-                               "padj_parents"="padj_species",
-                               "padj_hybrid"="padj_allele")) |> 
-  left_join(y = dplyr::select(yeastract_lookup, 
-                       common, systematic), 
-            by = c("tf"="systematic")) |> 
-  dplyr::select(home, tf, common, regulon_size,
-         log2foldChange_parents,
-         log2foldChange_hybrid,
-         padj_parents, padj_hybrid, plasticity, 
-         cor_parents, cor_hybrid, cor_scer, cor_spar) |> 
-  left_join(y = consplastdf, by = c("tf", "home"))
-```
-
-Writing supp table to csv:
-
-```{r supp4-csv}
-# write_csv(suppTable4, file = "data_files/Supplementary_Table4.csv",
-#           col_names = TRUE)
-```
-
-### Fraction of regulator targets with conserved vs diverged plasticity
-
-```{r pct-div-plast-per-TF-table}
-plotdf <- regdf |> filter(environment != "YPD") |> 
-  inner_join(dplyr::select(finaldf, gene_name, experiment),
-                             by = c("regulator"="gene_name",
-                                    "environment"="experiment")) |> 
-  inner_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
-                             by = c("target"="gene_name",
-                                    "environment"="experiment")) |> 
-  group_by(regulator_common, regulator) |> 
-  summarise(nTargets = length(unique(target)),
-            nTargets_nonunique = n(), # some might be the same target in multiple environments. This won't affect pctDivPlast as long as we count them twice in the denominator, but it will affect our filter. We want 20 unique targets as our cutoff.
-            nDivPlast = sum(plasticity == "diverged", na.rm = TRUE)) |> 
-  filter(nTargets >= 20) |> 
-  mutate(pctDivPlast = nDivPlast/nTargets_nonunique) 
-plotdf |> 
-  arrange(desc(pctDivPlast))
-div30regulators <- plotdf |> filter(pctDivPlast > 0.3) |> 
-  dplyr::select(regulator) |> pull()
-```
-
-```{r pct-div-plast-per-TF-plot}
-p <- ggplot(plotdf, aes(x = nTargets, y = pctDivPlast)) + 
-  geom_point(alpha = 0.5, aes(color = pctDivPlast > 0.3)) +
-  geom_text(data = filter(plotdf, pctDivPlast > 0.3),
-            aes(label = regulator_common, color = pctDivPlast > 0.3), 
-            check_overlap = FALSE, position = position_jitter(width = 0, height = 0.03,
-                                                              seed = 4),
-            size = 3) +
-  # geom_text(data = filter(plotdf, pctDivPlast <= 0.3),
-  #           aes(label = regulator_common, color = pctDivPlast > 0.3), 
-  #           check_overlap = TRUE, nudge_x = 0, nudge_y = 0.02, size = 3.5) +
-  geom_hline(yintercept = 0.3, alpha = 0.5) +
-  scale_color_manual(values = c("TRUE"="red", "FALSE"="black")) +
-  theme_classic() +
-  theme(legend.position = "none") +
-  ylab("proportion") +
-  ggtitle("proportion of regulatory targets\nwith diverged plasticity")
-p
-```
-
-pdf for figure:
-```{r pct-div-plast-per-TF-pdf}
-pdf("paper_figures/Yeastract/pctDivergedPlasticityPerTF.pdf",
-    width = 3, height = 3)
-p
-dev.off()
-```
-
-Any cis-diverging regulators with more than 30% diverged targets?
-
-```{r cis-regulators}
-dplyr::select(finaldf, gene_name, experiment,
-                              cor_scer, cor_spar, cor_hybrid,
-                              effect_size_allele, padj_allele) |> 
-  filter(gene_name %in% div30regulators) |> 
-  group_by(gene_name) |> 
-  summarise(nEnvLevDiv= sum(padj_allele < 0.05),
-            levDir = mean(effect_size_allele)) |> 
-  dplyr::arrange(desc(nEnvLevDiv)) |> 
-  left_join(yeastract_lookup, by = c("gene_name"="systematic"))
-```
-
-```{r PHO4}
-plotEnvironments("YFR034C", .quartet = TRUE)
-```
-```{r YRR1}
-plotEnvironments("YOR162C", .quartet = TRUE)
-```
-
-Subset of regdf only including regulons with > 30% diverged plasticity genes, for GO analysis:
-
-```{r GOdf}
-GOdf <- regdf |> filter(regulator %in% div30regulators & environment != "YPD") |> 
-  arrange(regulator_common)
-GOdf|> dplyr::select(regulator_common, environment) |> table()
-# writing to RData file (we'll write it to a csv for Supp materials in GO script)
-save(GOdf, file = "data_files/GOinput.RData")
-
-# conserved regulators
-GOdf_conserved <- regdf |> filter(!(regulator %in% div30regulators) & environment != "YPD") |> 
-  arrange(regulator_common)
-GOdf_conserved |> dplyr::select(regulator_common, environment) |> table()
-save(GOdf_conserved, file = "data_files/GOinputConserved.RData")
-```
-How overlapping are the regulons of the PDR regulators?
-
-```{r regulon-overlap}
-plotdf <- regdf |> 
-  filter((regulator_common %in% c("PDR1", "PDR3", "RPN4", "YAP1") & environment == "CC") | 
-           (regulator_common == "YRR1" & environment %in% c("CC", "HAP4"))) |>
-  dplyr::select(regulator_common, target) |> unique()
-makeUpsetPlot(plotdf, 
-              .group_name = "regulator_common", 
-              .group_members = c("PDR1", "PDR3", "RPN4", "YAP1", "YRR1"),
-              .item_names = "target", .min_comb_size = 1)
-
-# what if you filter for targets with diverged plasticity?
-plotdf <- regdf |> 
-  filter((regulator_common %in% c("PDR1", "PDR3", "RPN4", "YAP1") & environment == "CC") | 
-           (regulator_common == "YRR1" & environment %in% c("CC", "HAP4"))) |>
-  left_join(y = dplyr::select(finaldf, gene_name, experiment, plasticity),
-            by = c("target"="gene_name", "environment"="experiment")) |> 
-  filter(plasticity == "diverged") |> 
-  dplyr::select(regulator_common, target) |> unique()
-makeUpsetPlot(plotdf, 
-              .group_name = "regulator_common", 
-              .group_members = c("PDR1", "PDR3", "RPN4", "YAP1", "YRR1"),
-              .item_names = "target", .min_comb_size = 1)
-```
-
-
-## Investigating interesting examples from GO results
-
-YRR1 has strongly divergent regulons, it controls more genes in CC than HAP4, but looking at HAP4 first
-
-```{r regulon-avg-expr-examples-YRR1-HAP4, warning=FALSE}
-### genes associated with transport in YRR1 regulon in Diauxic Shift:
-# YRR1, PDR1 and 3, YAP1, and IXR1 all regulate FLR1, YBR008C
-p_FLR1 <- plotGenes("YBR008C", .quartet = TRUE, .experiment_name = "HAP4", 
-                    .plot_titles = c("FLR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-# YOR1 has reversed plasticity in hybrid, (low-varying in Spar parent):
-p_YOR1 <- plotGenes("YGR281W", .quartet = TRUE, .experiment_name = "HAP4",
-                    .plot_titles = c("YOR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-# SEC28 and PTR2 decrease after Diauxic shift in Scer, PTR2 has divergent plasticity in cis!
-p_SEC28 <- plotGenes("YIL076W", .quartet = TRUE, .experiment_name = "HAP4",
-                     .plot_titles = c("SEC28, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-p_PTR2 <- plotGenes("YKR093W", .quartet = TRUE, .experiment_name = "HAP4",
-                    .plot_titles = c("PTR2, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-# TPO1, slightly more of a decrease in Spar, also seems to be plasticity divergence in cis
-p_TPO1 <- plotGenes("YLL028W", .quartet = TRUE, .experiment_name = "HAP4",
-                    .plot_titles = c("TPO1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-# PDR12, similar to TPO1, but it starts from a higher level in Spar
-p_PDR12 <- plotGenes("YPL058C", .quartet = TRUE, .experiment_name = "HAP4",
-                     .plot_titles = c("PDR12, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift"))
-ggarrange(p_FLR1, p_YOR1, p_SEC28, p_PTR2, p_TPO1, p_PDR12,
-          nrow = 1, ncol = 6)
-```
-
-## Archive below:
 ### Are regulators diverging in expression level associated with more divergent regulons?
 
 "Volcano"-style plots of log2 fold change on the x axis and percent of regulon that is divergent on the y axis (where p-value would normally go)
