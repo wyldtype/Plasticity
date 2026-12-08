@@ -364,6 +364,29 @@ across all 6 environments</h1>
 
 <pre class="r"><code>sapply(c(&quot;stringr&quot;, &quot;RColorBrewer&quot;, &quot;circlize&quot;, &quot;ggridges&quot;,
          &quot;pheatmap&quot;), require, character.only=TRUE)</code></pre>
+<pre><code>## Loading required package: stringr</code></pre>
+<pre><code>## Loading required package: RColorBrewer</code></pre>
+<pre><code>## Loading required package: circlize</code></pre>
+<pre><code>## ========================================
+## circlize version 0.4.18
+## CRAN page: https://cran.r-project.org/package=circlize
+## Github page: https://github.com/jokergoo/circlize
+## Documentation: https://jokergoo.github.io/circlize_book/book/
+## 
+## If you use it in published research, please cite:
+## Gu, Z. circlize implements and enhances circular visualization
+##   in R. Bioinformatics 2014.
+## 
+## This message can be suppressed by:
+##   suppressPackageStartupMessages(library(circlize))
+## ========================================</code></pre>
+<pre><code>## Loading required package: ggridges</code></pre>
+<pre><code>## Loading required package: pheatmap</code></pre>
+<pre><code>## 
+## Attaching package: &#39;pheatmap&#39;</code></pre>
+<pre><code>## The following object is masked from &#39;package:ComplexHeatmap&#39;:
+## 
+##     pheatmap</code></pre>
 <pre><code>##      stringr RColorBrewer     circlize     ggridges     pheatmap 
 ##         TRUE         TRUE         TRUE         TRUE         TRUE</code></pre>
 <pre class="r"><code>source(&quot;functions_for_figure_scripts.R&quot;)
@@ -468,8 +491,8 @@ make the same plot</p>
 ## ℹ Summaries were computed grouped by time_point_num and label.
 ## ℹ Output is grouped by time_point_num.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(time_point_num, label))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(time_point_num, label))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>pdf(file = &quot;paper_figures/test.pdf&quot;, width = 5, height = 5)
 p
 dev.off()</code></pre>
@@ -497,8 +520,8 @@ ggarrange(plotClusterPatternByExperiment(clusterdf_list$HAP4_2$df, .experiment =
 ## ℹ Summaries were computed grouped by time_point_num and label.
 ## ℹ Output is grouped by time_point_num.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(time_point_num, label))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(time_point_num, label))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>dev.off()</code></pre>
 <pre><code>## quartz_off_screen 
 ##                 2</code></pre>
@@ -545,8 +568,9 @@ plotClusterPatternByExperimentHybrid(.parent_df = clusterdf_list$HAP4_2$df,
 ##   parent_or_hybrid.
 ## ℹ Output is grouped by time_point_num and label.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(time_point_num, label, parent_or_hybrid))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(time_point_num, label,
+##   parent_or_hybrid))` for per-operation grouping
+##   (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/plotClusterPatternByExperimentHybrid-1.png" alt="" width="672" /></p>
 <pre class="r"><code>ggarrange(
   plotClusterPatternByExperimentHybrid(
@@ -585,8 +609,9 @@ plotClusterPatternByExperimentHybrid(.parent_df = clusterdf_list$HAP4_2$df,
 ##   parent_or_hybrid.
 ## ℹ Output is grouped by time_point_num and label.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(time_point_num, label, parent_or_hybrid))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(time_point_num, label,
+##   parent_or_hybrid))` for per-operation grouping
+##   (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/cluster-lineplots-hybrid-1.png" alt="" width="672" /></p>
 <pre class="r"><code># ggsave(filename = &quot;paper_figures/CisTrans/hybrid_cluster_lineplots.pdf&quot;,
 #        width = 10, height = 6
@@ -663,8 +688,22 @@ class="section level2">
   pivot_wider(id_cols = c(&quot;gene_name&quot;), names_from = &quot;experiment&quot;,
               values_from = &quot;group4&quot;) |&gt; 
   pivot_longer(cols = ExperimentNames, names_to = &quot;experiment&quot;,
-               values_to = &quot;group5&quot;) # to add NA values for low expression
-plotdf$group5 &lt;- if_else(is.na(plotdf$group5), true = &quot;lowly expressed&quot;,
+               values_to = &quot;group5&quot;) # to add NA values for low expression</code></pre>
+<pre><code>## Warning: Using an external vector in selections was deprecated in
+## tidyselect 1.1.0.
+## ℹ Please use `all_of()` or `any_of()` instead.
+##   # Was:
+##   data %&gt;% select(ExperimentNames)
+## 
+##   # Now:
+##   data %&gt;% select(all_of(ExperimentNames))
+## 
+## See
+## &lt;https://tidyselect.r-lib.org/reference/faq-external-vector.html&gt;.
+## This warning is displayed once per session.
+## Call `lifecycle::last_lifecycle_warnings()` to see where this
+## warning was generated.</code></pre>
+<pre class="r"><code>plotdf$group5 &lt;- if_else(is.na(plotdf$group5), true = &quot;lowly expressed&quot;,
                          false = plotdf$group5) |&gt; 
   factor(levels = c(&quot;conserved level and plasticity&quot;,
                     &quot;conserved level, diverged plasticity&quot;,
@@ -744,8 +783,8 @@ plasticity</p>
 ## ℹ Summaries were computed grouped by experiment, cer, and par.
 ## ℹ Output is grouped by experiment and cer.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(experiment, cer, par))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(experiment, cer, par))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>plotdf$long_experiment &lt;- purrr::map(plotdf$experiment, \(e) {
   LongExperimentNames[which(ExperimentNames == e)]
 }) |&gt; factor(levels = LongExperimentNames)
@@ -881,6 +920,20 @@ of categories</p>
               .group_name = &quot;experiment&quot;,
               .group_members = ExperimentNames,
               .item_names = &quot;gene_name&quot;)</code></pre>
+<pre><code>## Warning: Using an external vector in selections was deprecated in
+## tidyselect 1.1.0.
+## ℹ Please use `all_of()` or `any_of()` instead.
+##   # Was:
+##   data %&gt;% select(.item_names)
+## 
+##   # Now:
+##   data %&gt;% select(all_of(.item_names))
+## 
+## See
+## &lt;https://tidyselect.r-lib.org/reference/faq-external-vector.html&gt;.
+## This warning is displayed once per session.
+## Call `lifecycle::last_lifecycle_warnings()` to see where this
+## warning was generated.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/upset-upScer-1.png" alt="" width="672" /></p>
 <pre class="r"><code>makeUpsetPlot(.df = filter(finaldf, level == &quot;diverged&quot; &amp;
                              effect_size_species &lt; 0),
@@ -1213,7 +1266,7 @@ observed_n_div_test &lt;- finaldf |&gt; filter(experiment == &quot;LowN&quot; &a
                                            gene_name %in% test_div_genes) |&gt; 
   filter(plasticity == &quot;diverged&quot;) |&gt; nrow()
 observed_prop &lt;- observed_n_div_test/length(test_div_genes)
-plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                .null_vector = test_null_props,
                                .xlab = &quot;&quot;)</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/bootstrapNullPlasticityDivergenceProportion-1.png" alt="" width="672" /></p>
@@ -1239,7 +1292,7 @@ for (e_row in ExperimentNames) {
                                           gene_name %in% e_gene_idxs_diverged) |&gt; 
       filter(plasticity == &quot;diverged&quot;) |&gt; nrow()
     observed_prop &lt;- observed_n_div/length(e_gene_idxs_diverged)
-    plotlist[[e_row]][[e_col]] &lt;- plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+    plotlist[[e_row]][[e_col]] &lt;- plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                                                  .null_vector = null_props,
                                                                  .xlab = &quot;&quot;)
   }
@@ -1306,7 +1359,7 @@ for (e_row in ExperimentNames) {
                                           gene_name %in% e_gene_idxs_diverged) |&gt; 
       filter(plasticity == &quot;diverged&quot;) |&gt; nrow()
     observed_prop &lt;- observed_n_div/length(e_gene_idxs_diverged)
-    plotlist[[e_row]][[e_col]] &lt;- plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+    plotlist[[e_row]][[e_col]] &lt;- plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                                                  .null_vector = null_props,
                                                                  .xlab = &quot;&quot;)
   }
@@ -1570,17 +1623,23 @@ gene_idxs &lt;- finaldf |&gt; filter(experiment == &quot;HAP4&quot; &amp;
                                  cer == 2 &amp; par == 1) |&gt; 
   dplyr::select(gene_name) |&gt; pull()
 getplasticityCorr(gene_idxs, .experiment_name = &quot;HAP4&quot;)</code></pre>
-<pre><code>## [1] -0.9359643</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.9359643</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowN&quot;)</code></pre>
-<pre><code>## [1] 0.906296</code></pre>
+<pre><code>##          [,1]
+## [1,] 0.906296</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowPi&quot;)</code></pre>
-<pre><code>## [1] 0.9128942</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9128942</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;CC&quot;)</code></pre>
-<pre><code>## [1] 0.6486633</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.6486633</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;Heat&quot;)</code></pre>
-<pre><code>## [1] 0.9786642</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9786642</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;Cold&quot;)</code></pre>
-<pre><code>## [1] -0.4895706</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.4895706</code></pre>
 <p>Heatmap of species correlations for genes increasing in Spar and
 decreasing in Scer:</p>
 <pre class="r"><code># 2-1 divergers
@@ -1715,7 +1774,8 @@ testcor12 &lt;- getplasticityCorrAllClusters(gene_idxs, .experiment_name = &quot
 <pre class="r"><code>testcor12</code></pre>
 <pre><code>## [1] -0.9021212</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowPi&quot;) # should be same number</code></pre>
-<pre><code>## [1] -0.9021212</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.9021212</code></pre>
 <pre class="r"><code># LowPi 2-1 alone:
 gene_idxs &lt;- finaldf |&gt; filter(experiment == &quot;LowPi&quot; &amp;
                                  plasticity == &quot;diverged&quot; &amp;
@@ -1731,7 +1791,8 @@ testcor21 &lt;- getplasticityCorrAllClusters(gene_idxs, .experiment_name = &quot
 <pre class="r"><code>testcor21</code></pre>
 <pre><code>## [1] -0.9543984</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowPi&quot;) # should be same number</code></pre>
-<pre><code>## [1] -0.9543984</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.9543984</code></pre>
 <pre class="r"><code># weights
 finaldf |&gt; filter(experiment == &quot;LowPi&quot; &amp;
                     plasticity == &quot;diverged&quot; &amp;
@@ -2087,17 +2148,23 @@ gene_idxs &lt;- finaldf |&gt; filter(experiment == &quot;HAP4&quot; &amp;
                                  cer == 2 &amp; par == 1) |&gt; 
   dplyr::select(gene_name) |&gt; pull()
 getplasticityCorr(gene_idxs, .experiment_name = &quot;HAP4&quot;)</code></pre>
-<pre><code>## [1] -0.9359643</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.9359643</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowN&quot;)</code></pre>
-<pre><code>## [1] 0.906296</code></pre>
+<pre><code>##          [,1]
+## [1,] 0.906296</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;LowPi&quot;)</code></pre>
-<pre><code>## [1] 0.9128942</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9128942</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;CC&quot;)</code></pre>
-<pre><code>## [1] 0.6486633</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.6486633</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;Heat&quot;)</code></pre>
-<pre><code>## [1] 0.9786642</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9786642</code></pre>
 <pre class="r"><code>getplasticityCorr(gene_idxs, .experiment_name = &quot;Cold&quot;)</code></pre>
-<pre><code>## [1] -0.4895706</code></pre>
+<pre><code>##            [,1]
+## [1,] -0.4895706</code></pre>
 </div>
 <div id="example-expression-profiles-for-figure" class="section level3">
 <h3>Example expression profiles for figure</h3>
@@ -2114,11 +2181,12 @@ p &lt;- plotExpressionProfilePair(.cts1 = collapsed$cer[gene_idxs,],
                           .show_confidence_intervals = TRUE,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>p</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/LowPi-1-2-1.png" alt="" width="672" /></p>
 <pre class="r"><code>pdf(&quot;paper_figures/EnvironmentalPatterns/LowPi12.pdf&quot;,
@@ -2141,11 +2209,12 @@ p &lt;- plotExpressionProfilePair(.cts1 = collapsed$cer[gene_idxs,],
                           .show_confidence_intervals = TRUE,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>pdf(&quot;paper_figures/EnvironmentalPatterns/LowN_upcer.pdf&quot;,
     width = 12, height = 2)
 p
@@ -2166,11 +2235,12 @@ p &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs,],
                           .info2 = info,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>length(gene_idxs)</code></pre>
 <pre><code>## [1] 55</code></pre>
 <pre class="r"><code>p</code></pre>
@@ -2192,17 +2262,18 @@ p &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs,],
                           .info2 = info,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning in plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs, :
-## NaNs produced</code></pre>
-<pre><code>## Warning: Removed 7 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 7 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning in plotExpressionProfilePairBasic(.cts1 =
+## collapsed$cer[gene_idxs, : NaNs produced</code></pre>
+<pre><code>## Warning: Removed 7 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 7 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
 <pre class="r"><code>length(gene_idxs)</code></pre>
 <pre><code>## [1] 52</code></pre>
 <pre class="r"><code>p</code></pre>
@@ -2222,7 +2293,8 @@ case it is helpful</p>
 <pre class="r"><code>gene_idxs &lt;- finaldf |&gt; filter(experiment == &quot;LowN&quot; &amp; cer == 1 &amp; par == 2) |&gt; 
   dplyr::select(gene_name) |&gt; pull()
 getplasticityCorr(.gene_idxs = gene_idxs, .experiment_name = &quot;LowPi&quot;)</code></pre>
-<pre><code>## [1] 0.9484853</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9484853</code></pre>
 <pre class="r"><code>test_condition_vec &lt;- info |&gt; filter(experiment == &quot;LowPi&quot;) |&gt; 
     dplyr::select(condition) |&gt; pull()
 # means
@@ -2283,20 +2355,22 @@ p_log &lt;- ggplot(plotdf, aes(x = timepoint, y = log2(expr))) +
 ggarrange(p_scale, p_log, nrow = 1, ncol = 2)</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/low-Pi95-1.png" alt="" width="672" /></p>
 <pre class="r"><code>cor(test_cer_vec, test_par_vec) # should be 0.95</code></pre>
-<pre><code>## [1] 0.9484853</code></pre>
+<pre><code>##           [,1]
+## [1,] 0.9484853</code></pre>
 <pre class="r"><code>p_log &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs, info$experiment == &quot;LowPi&quot;],
                           .cts2 = collapsed$par[gene_idxs, info$experiment == &quot;LowPi&quot;],
                           .info1 = filter(info, experiment == &quot;LowPi&quot;),
                           .info2 = filter(info, experiment == &quot;LowPi&quot;),,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning in plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs, :
-## NaNs produced</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning in plotExpressionProfilePairBasic(.cts1 =
+## collapsed$cer[gene_idxs, : NaNs produced</code></pre>
 <pre class="r"><code>length(gene_idxs)</code></pre>
 <pre><code>## [1] 52</code></pre>
 <pre class="r"><code>p_scalebasic &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs, info$experiment == &quot;LowPi&quot;],
@@ -2305,22 +2379,24 @@ ggarrange(p_scale, p_log, nrow = 1, ncol = 2)</code></pre>
                           .info2 = filter(info, experiment == &quot;LowPi&quot;),,
                           .normalization = &quot;scale&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>p_scale &lt;- plotExpressionProfilePair(.cts1 = collapsed$cer[gene_idxs, info$experiment == &quot;LowPi&quot;],
                           .cts2 = collapsed$par[gene_idxs, info$experiment == &quot;LowPi&quot;],
                           .info1 = filter(info, experiment == &quot;LowPi&quot;),
                           .info2 = filter(info, experiment == &quot;LowPi&quot;),,
                           .normalization = &quot;scale&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(p_scale, p_scalebasic, nrow = 1, ncol = 2, common.legend = TRUE)</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/low-Pi95-2.png" alt="" width="672" /></p>
 <pre class="r"><code># following up on additional examples from heatmap
@@ -2333,11 +2409,12 @@ p &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs,],
                                     .info2 = info,
                                     .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>length(gene_idxs)</code></pre>
 <pre><code>## [1] 289</code></pre>
 <pre class="r"><code>p</code></pre>
@@ -2358,11 +2435,12 @@ p &lt;- plotExpressionProfilePairBasic(.cts1 = collapsed$cer[gene_idxs,],
                           .info2 = info,
                           .normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>length(gene_idxs)</code></pre>
 <pre><code>## [1] 567</code></pre>
 <pre class="r"><code>p</code></pre>
@@ -2546,80 +2624,87 @@ for (g in gene_idxs) {
   print(plotEnvironments(.gene_idxs = g, .quartet = TRUE))
 }</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-1.png" alt="" width="672" /></p>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-2.png" alt="" width="672" /></p>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-3.png" alt="" width="672" /></p>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-4.png" alt="" width="672" /></p>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-5.png" alt="" width="672" /></p>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/multienv-plasticity-avg-expr-6.png" alt="" width="672" /></p>
 <p>YKL127W (PGM1) is the only one that looks to have cis-diverging
 plasticity in multiple environments:</p>
 <pre class="r"><code>plotEnvironments(.gene_idxs = &quot;YKL127W&quot;, .quartet = TRUE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/PGM1-YKL127W-1.png" alt="" width="672" /></p>
 <div
 id="exploration-diagonal-is-still-the-most-uncorrelated-when-taking-average-cor-of-each-ortholog-pair"
@@ -2702,11 +2787,12 @@ gene_idx &lt;- finaldf |&gt; filter(experiment == &quot;HAP4&quot; &amp;
 # plotEnvironments(.gene_idxs = &quot;YMR221C&quot;) # first example we found, strong CC level divergence
 plotEnvironments(.gene_idxs = gene_idx)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/example-criss-cross-1.png" alt="" width="672" /></p>
 <pre class="r"><code>getTPAvgExpr &lt;- function(.gene_name, .experiment, .organism,
                           .first_or_last = &quot;first&quot;) {
@@ -2824,11 +2910,12 @@ gene_idx &lt;- tpdiffdf |&gt; filter(experiment == &quot;HAP4&quot; &amp;
 # plotEnvironments(.gene_idxs = &quot;YMR221C&quot;) # first example we found, strong CC level divergence
 plotGenes(.gene_idxs = gene_idx, .experiment_name = &quot;HAP4&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/example-diff-lessening-1.png" alt="" width="672" /></p>
 <p>Example plasticity-diverging gene where the difference between
 species strengthens over time</p>
@@ -2839,11 +2926,12 @@ gene_idx &lt;- tpdiffdf |&gt; filter(experiment == &quot;HAP4&quot; &amp;
 # plotEnvironments(.gene_idxs = &quot;YMR221C&quot;) # first example we found, strong CC level divergence
 plotGenes(.gene_idxs = gene_idx, .experiment_name = &quot;HAP4&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_environmental_patterns_files/figure-html/example-diff-strengthening-1.png" alt="" width="672" /></p>
 </div>
 </div>

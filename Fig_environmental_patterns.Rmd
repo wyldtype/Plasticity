@@ -786,7 +786,7 @@ observed_n_div_test <- finaldf |> filter(experiment == "LowN" &
                                            gene_name %in% test_div_genes) |> 
   filter(plasticity == "diverged") |> nrow()
 observed_prop <- observed_n_div_test/length(test_div_genes)
-plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                .null_vector = test_null_props,
                                .xlab = "")
 ```
@@ -814,7 +814,7 @@ for (e_row in ExperimentNames) {
                                           gene_name %in% e_gene_idxs_diverged) |> 
       filter(plasticity == "diverged") |> nrow()
     observed_prop <- observed_n_div/length(e_gene_idxs_diverged)
-    plotlist[[e_row]][[e_col]] <- plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+    plotlist[[e_row]][[e_col]] <- plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                                                  .null_vector = null_props,
                                                                  .xlab = "")
   }
@@ -847,7 +847,7 @@ for (e_row in ExperimentNames) {
                                           gene_name %in% e_gene_idxs_diverged) |> 
       filter(plasticity == "diverged") |> nrow()
     observed_prop <- observed_n_div/length(e_gene_idxs_diverged)
-    plotlist[[e_row]][[e_col]] <- plotPermutationTestOn0to1Scale(.observed_value = observed_prop,
+    plotlist[[e_row]][[e_col]] <- plotResamplingTestOn0to1Scale(.observed_value = observed_prop,
                                                                  .null_vector = null_props,
                                                                  .xlab = "")
   }

@@ -370,22 +370,57 @@ load(&quot;data_files/Cleaned_Count_Data.RData&quot;)
 load(&quot;data_files/Cleaned_Counts.RData&quot;)
 load(&quot;data_files/Cleaned_Counts_Allele.RData&quot;)
 sapply(c(&quot;Matrix&quot;, &quot;stringr&quot;), require, character.only=TRUE)</code></pre>
+<pre><code>## Loading required package: Matrix</code></pre>
+<pre><code>## 
+## Attaching package: &#39;Matrix&#39;</code></pre>
+<pre><code>## The following objects are masked from &#39;package:tidyr&#39;:
+## 
+##     expand, pack, unpack</code></pre>
 <pre><code>##  Matrix stringr 
 ##    TRUE    TRUE</code></pre>
 <pre class="r"><code>source(&quot;functions_for_figure_scripts.R&quot;)
 library(dplyr)
-library(igraph)
-library(lmtest)
-library(waffle)</code></pre>
+library(igraph)</code></pre>
+<pre><code>## 
+## Attaching package: &#39;igraph&#39;</code></pre>
+<pre><code>## The following object is masked from &#39;package:circlize&#39;:
+## 
+##     degree</code></pre>
+<pre><code>## The following objects are masked from &#39;package:purrr&#39;:
+## 
+##     compose, simplify</code></pre>
+<pre><code>## The following objects are masked from &#39;package:dplyr&#39;:
+## 
+##     as_data_frame, groups, union</code></pre>
+<pre><code>## The following object is masked from &#39;package:tidyr&#39;:
+## 
+##     crossing</code></pre>
+<pre><code>## The following objects are masked from &#39;package:stats&#39;:
+## 
+##     decompose, spectrum</code></pre>
+<pre><code>## The following object is masked from &#39;package:base&#39;:
+## 
+##     union</code></pre>
+<pre class="r"><code>library(lmtest)</code></pre>
+<pre><code>## Loading required package: zoo</code></pre>
+<pre><code>## 
+## Attaching package: &#39;zoo&#39;</code></pre>
+<pre><code>## The following objects are masked from &#39;package:data.table&#39;:
+## 
+##     yearmon, yearqtr</code></pre>
+<pre><code>## The following objects are masked from &#39;package:base&#39;:
+## 
+##     as.Date, as.Date.numeric</code></pre>
+<pre class="r"><code>library(waffle)</code></pre>
 <div
 id="before-beginning-check-that-commonly-named-functions-are-associated-with-the-expected-package"
 class="section level3">
 <h3>Before beginning, check that commonly-named functions are associated
 with the expected package:</h3>
 <pre class="r"><code>environmentName(environment(select)) # should be dplyr</code></pre>
-<pre><code>## [1] &quot;MASS&quot;</code></pre>
+<pre><code>## [1] &quot;dplyr&quot;</code></pre>
 <pre class="r"><code>environmentName(environment(degree)) # should be igraph</code></pre>
-<pre><code>## [1] &quot;circlize&quot;</code></pre>
+<pre><code>## [1] &quot;igraph&quot;</code></pre>
 <p>Making the gene list we’ll use as the regulation targets we put into
 yeastract (the regulators are all Scer regulators)</p>
 <pre class="r"><code># Making one shared gene idx list
@@ -415,12 +450,12 @@ yeastract_lookup &lt;- read_delim(&quot;data_files/downloaded_genomes_and_featur
                                delim = &quot;;&quot;, col_names = c(&quot;common_protein&quot;, 
                                                           &quot;systematic&quot;, 
                                                           &quot;common&quot;))</code></pre>
-<pre><code>## Warning: One or more parsing issues, call `problems()` on your data frame for details,
-## e.g.:
+<pre><code>## Warning: One or more parsing issues, call `problems()` on your data frame
+## for details, e.g.:
 ##   dat &lt;- vroom(...)
 ##   problems(dat)</code></pre>
 <pre><code>## Rows: 7135 Columns: 5
-## ── Column specification ─────────────────────────────────────────────────────────
+## ── Column specification ──────────────────────────────────────────
 ## Delimiter: &quot;;&quot;
 ## chr (5): common_protein, systematic, common, X4, X5
 ## 
@@ -477,10 +512,10 @@ file_name_suffix &lt;- &quot;_bindingANDexpression_NEW.csv&quot; # Binding AND e
 ypd &lt;- readInRegulatoryMatrix(.file_name = paste0(&quot;data_files/yeastract/Control&quot;,
                                                   file_name_suffix))</code></pre>
 <pre><code>## Rows: 7135 Columns: 5058
-## ── Column specification ─────────────────────────────────────────────────────────
+## ── Column specification ──────────────────────────────────────────
 ## Delimiter: &quot;;&quot;
 ## chr    (1): 5057
-## dbl (5057): TFC3, VPS8, EFB1, SSA1, ERP2, FUN14, SPO7, MDM10, SWC3, CYS3, DEP...
+## dbl (5057): TFC3, VPS8, EFB1, SSA1, ERP2, FUN14, SPO7, MDM10, ...
 ## 
 ## ℹ Use `spec()` to retrieve the full column specification for this data.
 ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.</code></pre>
@@ -581,7 +616,25 @@ id="how-many-regulatory-connections-are-found-in-both-each-environment-and-ypd"
 class="section level3">
 <h3>How many regulatory connections are found in both each environment
 and YPD?</h3>
-<pre class="r"><code># creating regdf, each regulator (non-zero rowSum in at least one environment),
+<pre class="r"><code># helper for plotting function
+getPlasticityGroup &lt;- function(.cer, .par) {
+  if (.cer == 0 &amp; .par == 0) {
+    return(&quot;conserved static&quot;)
+  }
+  if (.cer == .par) {
+    return(&quot;conserved plastic&quot;)
+  }
+  if (.cer == 0) {
+    return(&quot;Spar-unique&quot;)
+  }
+  if (.par == 0) {
+    return(&quot;Scer-unique&quot;)
+  }
+  else {
+    return(&quot;reversal&quot;)
+    }
+}
+# creating regdf, each regulator (non-zero rowSum in at least one environment),
 # sum and list of its targets, environments it&#39;s active in
 regdf &lt;- map2(regmats, names(regmats), .f = \(x, y) {
   x_regulators &lt;- rownames(x)[rowSums(x) != 0]
@@ -691,24 +744,6 @@ Barplots with mutually exclusive plasticity groups:</p>
 <li>Spar-unique plastic</li>
 <li>plasticity reversal (YPD and env-specific connections in each)</li>
 </ol>
-<pre class="r"><code># helper for plotting function
-getPlasticityGroup &lt;- function(.cer, .par) {
-  if (.cer == 0 &amp; .par == 0) {
-    return(&quot;conserved static&quot;)
-  }
-  if (.cer == .par) {
-    return(&quot;conserved plastic&quot;)
-  }
-  if (.cer == 0) {
-    return(&quot;Spar-unique&quot;)
-  }
-  if (.par == 0) {
-    return(&quot;Scer-unique&quot;)
-  }
-  else {
-    return(&quot;reversal&quot;)
-    }
-}</code></pre>
 <p>Plotting (very large amount of dplyr-ing the plot dataframe):</p>
 <pre class="r"><code>plotdf &lt;- map(ExperimentNames, \(.e) {
   expr_genes &lt;- filter(finaldf, experiment == .e) |&gt; 
@@ -767,8 +802,8 @@ plotdf &lt;- plotdf |&gt; group_by(experiment, plasticity) |&gt;
 ## ℹ Summaries were computed grouped by experiment and plasticity.
 ## ℹ Output is grouped by experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(experiment, plasticity))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(experiment, plasticity))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>totalsdf &lt;- pivot_longer(totalsdf,
                          cols = c(&quot;total_in_e&quot;, &quot;total_in_YPD&quot;,
                                   &quot;total_out_e&quot;, &quot;total_out_YPD&quot;,
@@ -1105,46 +1140,947 @@ test_idxs &lt;- regdf |&gt; filter(regulator_common == test_tf &amp; target %in%
 plotHomeAndAltEnvironments(.tf_common = test_tf, .e = test_home, .e2 = test_alt,
                            .reg_idxs = test_idxs, .regulon_normalization = &quot;log2&quot;)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning in plotExpressionProfileQuartetBasic(.cts1 = .cts1, .cts2 = .cts2, :
-## NaNs produced</code></pre>
-<pre><code>## Warning: Removed 8 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning in plotExpressionProfileQuartetBasic(.cts1 = .cts1, .cts2
+## = .cts2, : NaNs produced</code></pre>
+<pre><code>## Warning: Removed 8 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/rpn4-1.png" alt="" width="672" /></p>
 </div>
 </div>
+<div id="getting-paths-to-each-target-gene" class="section level1">
+<h1>Getting paths to each target gene</h1>
+<pre class="r"><code>all_nodes &lt;- yeastract_lookup |&gt; pull(common)
+path_list &lt;- purrr::map(ExperimentNames, \(e) {
+  g &lt;- getConnectedGraph(regmats[[e]])
+  reg_nodes &lt;- tfdf |&gt; filter(experiment == e) |&gt;
+    left_join(yeastract_lookup,
+              by = c(&quot;gene_name&quot;=&quot;systematic&quot;)) |&gt; pull(common)
+  reg_to_all_counts &lt;- purrr::map(reg_nodes, \(r) {
+    paths &lt;- all_simple_paths(g, from = r, mode = &quot;out&quot;)
+    end_nodes &lt;- sapply(paths, \(p) tail(names(p), 1)) # getting just the end of the path
+    return(table(factor(end_nodes, levels = all_nodes)))
+  }) 
+  names(reg_to_all_counts) &lt;- reg_nodes
+  return(reg_to_all_counts)
+})
+names(path_list) &lt;- ExperimentNames
+pathdf &lt;- purrr::map2(path_list, names(path_list), \(p, e) {
+  #all_nodes &lt;- names(p[[1]])
+  p_df &lt;- purrr::reduce(p, .f = bind_rows)
+  p_df$regulator &lt;- names(p)
+  p_df$environment &lt;- e
+  outdf &lt;- p_df |&gt; pivot_longer(cols = all_of(all_nodes),
+                                names_to = &quot;target&quot;,
+                                values_to = &quot;nPaths&quot;)
+  return(outdf)
+}) |&gt; purrr::reduce(.f = bind_rows) 
+# adding regulator plasticity
+test &lt;- pathdf |&gt; 
+  left_join(dplyr::select(yeastract_lookup, common, systematic),
+            by = c(&quot;regulator&quot;=&quot;common&quot;)) |&gt; 
+  dplyr::rename(c(&quot;regulator_systematic&quot;=&quot;systematic&quot;)) |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;environment&quot;=&quot;experiment&quot;, 
+                   &quot;regulator_systematic&quot;=&quot;gene_name&quot;)) |&gt; 
+  dplyr::rename(&quot;regulator_plasticity&quot;=&quot;plasticity&quot;)
+# adding target plasticity
+test &lt;- test |&gt; 
+  left_join(dplyr::select(yeastract_lookup, common, systematic),
+            by = c(&quot;target&quot;=&quot;common&quot;)) |&gt; 
+  dplyr::rename(c(&quot;target_systematic&quot;=&quot;systematic&quot;)) |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;environment&quot;=&quot;experiment&quot;, 
+                   &quot;target_systematic&quot;=&quot;gene_name&quot;)) |&gt; 
+  dplyr::rename(&quot;target_plasticity&quot;=&quot;plasticity&quot;)</code></pre>
+<p>Stacked bars of plasticity conservation for genes with and without
+paths from regulators</p>
+<pre class="r"><code>plotdf &lt;- test |&gt; group_by(target, target_plasticity,
+                           environment, regulator_plasticity) |&gt; 
+  summarize(nPaths = sum(nPaths)) |&gt; 
+  pivot_wider(id_cols = c(&quot;target&quot;, &quot;target_plasticity&quot;, &quot;environment&quot;),
+              names_from = &quot;regulator_plasticity&quot;,
+              values_from = &quot;nPaths&quot;) |&gt; 
+  drop_na() # NA are lowly expressed genes in finaldf</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by target, target_plasticity,
+##   environment, and regulator_plasticity.
+## ℹ Output is grouped by target, target_plasticity, and
+##   environment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(target, target_plasticity, environment,
+##   regulator_plasticity))` for per-operation grouping
+##   (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf$hasPath &lt;- plotdf$conserved + plotdf$diverged &gt; 0
+plotdf_counts &lt;- plotdf |&gt; group_by(environment, hasPath) |&gt; 
+  summarise(n = n())</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by environment and hasPath.
+## ℹ Output is grouped by environment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(environment, hasPath))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>ggplot(plotdf, aes(x = hasPath)) +
+  geom_bar(aes(fill = target_plasticity),
+           position = &quot;fill&quot;, stat = &quot;count&quot;) +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  ylab(&quot;proportion of genes&quot;) +
+  scale_fill_manual(values = c(&quot;conserved&quot;=&quot;grey80&quot;,
+                               &quot;diverged&quot;=&quot;grey20&quot;)) +
+  theme_classic() +
+  ylim(c(0, 1.3)) +
+  geom_text(data = plotdf_counts,
+             aes(x = hasPath, y = 1.2,
+                 label = paste0(&quot;n = &quot;, n)))</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-2-1.png" alt="" width="672" /></p>
+</div>
 <div id="target-vs-regulator-plasticity-divergence"
-class="section level2">
-<h2>Target vs regulator plasticity divergence</h2>
+class="section level1">
+<h1>Target vs regulator plasticity divergence</h1>
 <p>In the three examples above, we see that the regulons appear to have
-more conserved plasticity than their regulators, especially in the home
-environment. How common is this?</p>
+more conserved plasticity than their regulators, but this isn’t
+necessarily true anymore outside the home environment. How general is
+this pattern?</p>
+<div id="logit-models" class="section level2">
+<h2>Logit models</h2>
+<p>In these models, we will assess if plasticity divergence can be
+predicted for target genes based on the number of diverged vs conserved
+regulators that have a path to each target (for genes that are the
+targets of at least one path) or simply the status of whether or not the
+gene is targeted by any regulators.</p>
+<p><span class="math display">\[ D_{ij} \sim E_j + nDivRegs_{ij} +
+nConsRegs_{ij} + hasPath_{ij} \]</span></p>
+<pre class="r"><code>library(dotwhisker)
+library(broom.mixed)
+library(lme4)</code></pre>
+<pre><code>## Registered S3 method overwritten by &#39;lme4&#39;:
+##   method           from
+##   na.action.merMod car</code></pre>
+<pre class="r"><code>dw_xlims &lt;- c(-0.1, 0.7)
+moddf &lt;- plotdf |&gt; mutate(
+  target_plasticity = if_else(target_plasticity == &quot;conserved&quot;,
+                              true = 1, false = 0))
+mod &lt;- glmer(target_plasticity ~ conserved + 
+               diverged + hasPath + (1|environment) + (1|hasPath:environment),
+                data = moddf, family = binomial(link = &quot;logit&quot;))
+home_df &lt;- tidy(mod, effects = &quot;fixed&quot;, conf.int = TRUE) 
+p_home &lt;- home_df |&gt; 
+  dwplot(vline = geom_vline(xintercept = 0, linetype = &quot;dashed&quot;,
+                            color = &quot;grey20&quot;),
+         dot_args = list(color = &quot;black&quot;),
+         whisker_args = list(color = &quot;black&quot;)) +
+  theme_bw() +
+  theme(legend.position = &quot;none&quot;) +
+  xlim(dw_xlims) +
+  ggtitle(&quot;Probability of plasticity divergence\nin the home environment&quot;)</code></pre>
+<p>Repeating but replacing target plasticity with</p>
+<pre class="r"><code>consdf &lt;- plotdf |&gt; filter(target_plasticity == &quot;conserved&quot;) |&gt;
+  dplyr::select(target, environment) |&gt; group_by(target) |&gt; 
+  summarise(cons_e_list = list(environment))</code></pre>
+<pre><code>## Adding missing grouping variables: `target_plasticity`</code></pre>
+<pre class="r"><code>moddf &lt;- plotdf |&gt; left_join(y = consdf, 
+                             by = &quot;target&quot;,
+                             relationship = &quot;many-to-one&quot;) |&gt; 
+  mutate(nConsAlt = length(setdiff(x = unlist(cons_e_list), 
+                                   y = environment))) |&gt; 
+  unique()
+library(RColorBrewer)
+plotdf_counts &lt;- moddf |&gt; group_by(environment, hasPath) |&gt; 
+  summarise(n = n())</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by environment and hasPath.
+## ℹ Output is grouped by environment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(environment, hasPath))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>ggplot(moddf, aes(x = hasPath)) +
+  geom_bar(aes(fill = factor(nConsAlt)), stat = &quot;count&quot;,
+           position = &quot;fill&quot;) +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  scale_fill_brewer(palette = &quot;Greens&quot;) +
+  xlab(&quot;has path from regulator in home environment&quot;) +
+  labs(fill = &quot;number of alternative\nenvironments with\nconserved plasticity&quot;) +
+  theme_classic() +
+  geom_text(data = plotdf_counts,
+             aes(x = hasPath, y = 1.2,
+                 label = paste0(&quot;n = &quot;, n)))</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-4-1.png" alt="" width="672" /></p>
+<pre class="r"><code>mod &lt;- glmer(cbind(nConsAlt, 5 - nConsAlt) ~ conserved + 
+               diverged + hasPath + (1|environment) + (1|hasPath:environment),
+                data = moddf, family = binomial(link = &quot;logit&quot;))
+alt_df &lt;- tidy(mod, effects = &quot;fixed&quot;, conf.int = TRUE)
+p_alt &lt;- alt_df |&gt; 
+  dwplot(vline = geom_vline(xintercept = 0, linetype = &quot;dashed&quot;,
+                            color = &quot;grey20&quot;),
+         dot_args = list(color = &quot;black&quot;),
+         whisker_args = list(color = &quot;black&quot;)) +
+  theme_bw() + 
+  xlim(dw_xlims) +
+  ggtitle(&quot;Probability of plasticity divergence\nin the five alternative environments&quot;)</code></pre>
+<p>Outputting figure</p>
+<pre class="r"><code>ggarrange(p_home, p_alt, nrow = 2, ncol = 1)</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-6-1.png" alt="" width="672" /></p>
+<pre class="r"><code>ggsave(&quot;paper_figures/Yeastract/home_alt_dwplot.pdf&quot;, width = 5, height = 7)</code></pre>
+</div>
+<div
+id="supplemental-table-4-regulators-and-their-regulons-in-each-environment"
+class="section level2">
+<h2>Supplemental Table 4: regulators and their regulons in each
+environment</h2>
+<pre class="r"><code>plotdf &lt;- tfdf |&gt; dplyr::rename(c(&quot;home&quot;=&quot;experiment&quot;, &quot;tf&quot;=&quot;gene_name&quot;))
+# dataframe of fraction conserved plasticity in each environment (same starting code as from regulon-pct-conserved-plasticity)
+consplastdf &lt;- purrr::map2(plotdf$tf, plotdf$home, \(tf, h) {
+  home_mat &lt;- regmats[[h]]
+  h_idxs &lt;- finaldf |&gt; filter(experiment == h) |&gt; 
+    dplyr::select(gene_name) |&gt; pull()
+  regulon_idxs &lt;- intersect(colnames(home_mat)[home_mat[tf,] &gt; 0], h_idxs)
+  outdf &lt;- purrr::map(ExperimentNames, \(e) {
+    e_plast_genes &lt;- finaldf |&gt;
+      filter(experiment == e &amp; plasticity == &quot;conserved&quot;) |&gt;
+      dplyr::select(gene_name) |&gt; pull()
+    e_genedf &lt;- tibble(tf = tf,
+                       home = h,
+                       experiment = e,
+                       n = length(regulon_idxs),
+                       nConsPlast = sum(regulon_idxs %in% e_plast_genes))
+    return(e_genedf)
+  }) |&gt; purrr::reduce(.f = bind_rows)
+  return(outdf)
+}) |&gt; purrr::reduce(.f = bind_rows) |&gt; 
+  mutate(pct_cons_plast = nConsPlast/n) |&gt; 
+  dplyr::select(tf, home, experiment, pct_cons_plast) |&gt; 
+  pivot_wider(id_cols = c(&quot;tf&quot;, &quot;home&quot;),
+              names_from = &quot;experiment&quot;,
+              values_from = &quot;pct_cons_plast&quot;,
+              names_prefix = &quot;percent_conserved_plasticity_&quot;)
+suppTable4 &lt;- tfdf |&gt; dplyr::rename(c(&quot;home&quot;=&quot;experiment&quot;, &quot;tf&quot;=&quot;gene_name&quot;, 
+                               &quot;regulon_size&quot;=&quot;out_degree_e&quot;, 
+                               &quot;log2foldChange_parents&quot;=&quot;effect_size_species&quot;,
+                               &quot;log2foldChange_hybrid&quot;=&quot;effect_size_allele&quot;,
+                               &quot;padj_parents&quot;=&quot;padj_species&quot;,
+                               &quot;padj_hybrid&quot;=&quot;padj_allele&quot;)) |&gt; 
+  left_join(y = dplyr::select(yeastract_lookup, 
+                       common, systematic), 
+            by = c(&quot;tf&quot;=&quot;systematic&quot;)) |&gt; 
+  dplyr::select(home, tf, common, regulon_size,
+         log2foldChange_parents,
+         log2foldChange_hybrid,
+         padj_parents, padj_hybrid, plasticity, 
+         cor_parents, cor_hybrid, cor_scer, cor_spar) |&gt; 
+  left_join(y = consplastdf, by = c(&quot;tf&quot;, &quot;home&quot;))</code></pre>
+<p>Writing supp table to csv:</p>
+<pre class="r"><code># write_csv(suppTable4, file = &quot;data_files/Supplementary_Table4.csv&quot;,
+#           col_names = TRUE)</code></pre>
+<div
+id="fraction-of-regulator-targets-with-conserved-vs-diverged-plasticity"
+class="section level3">
+<h3>Fraction of regulator targets with conserved vs diverged
+plasticity</h3>
+<pre class="r"><code>plotdf &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  inner_join(dplyr::select(finaldf, gene_name, experiment),
+                             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
+                                    &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  inner_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+                             by = c(&quot;target&quot;=&quot;gene_name&quot;,
+                                    &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  group_by(regulator_common, regulator) |&gt; 
+  summarise(nTargets = length(unique(target)),
+            nTargets_nonunique = n(), # some might be the same target in multiple environments. This won&#39;t affect pctDivPlast as long as we count them twice in the denominator, but it will affect our filter. We want 20 unique targets as our cutoff.
+            nDivPlast = sum(plasticity == &quot;diverged&quot;, na.rm = TRUE)) |&gt; 
+  filter(nTargets &gt;= 20) |&gt; 
+  mutate(pctDivPlast = nDivPlast/nTargets_nonunique) </code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator_common and
+##   regulator.
+## ℹ Output is grouped by regulator_common.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator_common, regulator))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf |&gt; 
+  arrange(desc(pctDivPlast))</code></pre>
+<pre><code>## # A tibble: 29 × 6
+## # Groups:   regulator_common [29]
+##    regulator_common regulator nTargets nTargets_nonunique
+##    &lt;chr&gt;            &lt;chr&gt;        &lt;int&gt;              &lt;int&gt;
+##  1 PDR3             YBL005W         38                 38
+##  2 YAP1             YML007W        413                416
+##  3 ABF1             YKL112W         23                 23
+##  4 PDR1             YGL013C        226                226
+##  5 STE12            YHR084W         54                 55
+##  6 YRR1             YOR162C        151                172
+##  7 RPN4             YDL020C        199                199
+##  8 CBF1             YJR060W        404                752
+##  9 TEC1             YBR083W         73                 74
+## 10 GCN4             YEL009C        446                583
+## # ℹ 19 more rows
+## # ℹ 2 more variables: nDivPlast &lt;int&gt;, pctDivPlast &lt;dbl&gt;</code></pre>
+<pre class="r"><code>div30regulators &lt;- plotdf |&gt; filter(pctDivPlast &gt; 0.3) |&gt; 
+  dplyr::select(regulator) |&gt; pull()</code></pre>
+<pre><code>## Adding missing grouping variables: `regulator_common`</code></pre>
+<pre class="r"><code>p &lt;- ggplot(plotdf, aes(x = nTargets, y = pctDivPlast)) + 
+  geom_point(alpha = 0.5, aes(color = pctDivPlast &gt; 0.3)) +
+  geom_text(data = filter(plotdf, pctDivPlast &gt; 0.3),
+            aes(label = regulator_common, color = pctDivPlast &gt; 0.3), 
+            check_overlap = FALSE, position = position_jitter(width = 0, height = 0.03,
+                                                              seed = 4),
+            size = 3) +
+  # geom_text(data = filter(plotdf, pctDivPlast &lt;= 0.3),
+  #           aes(label = regulator_common, color = pctDivPlast &gt; 0.3), 
+  #           check_overlap = TRUE, nudge_x = 0, nudge_y = 0.02, size = 3.5) +
+  geom_hline(yintercept = 0.3, alpha = 0.5) +
+  scale_color_manual(values = c(&quot;TRUE&quot;=&quot;red&quot;, &quot;FALSE&quot;=&quot;black&quot;)) +
+  theme_classic() +
+  theme(legend.position = &quot;none&quot;) +
+  ylab(&quot;proportion&quot;) +
+  ggtitle(&quot;proportion of regulatory targets\nwith diverged plasticity&quot;)
+p</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/pct-div-plast-per-TF-plot-1.png" alt="" width="672" /></p>
+<p>pdf for figure:</p>
+<pre class="r"><code>pdf(&quot;paper_figures/Yeastract/pctDivergedPlasticityPerTF.pdf&quot;,
+    width = 3, height = 3)
+p
+dev.off()</code></pre>
+<pre><code>## quartz_off_screen 
+##                 2</code></pre>
+<p>Any cis-diverging regulators with more than 30% diverged targets?</p>
+<pre class="r"><code>dplyr::select(finaldf, gene_name, experiment,
+                              cor_scer, cor_spar, cor_hybrid,
+                              effect_size_allele, padj_allele) |&gt; 
+  filter(gene_name %in% div30regulators) |&gt; 
+  group_by(gene_name) |&gt; 
+  summarise(nEnvLevDiv= sum(padj_allele &lt; 0.05),
+            levDir = mean(effect_size_allele)) |&gt; 
+  dplyr::arrange(desc(nEnvLevDiv)) |&gt; 
+  left_join(yeastract_lookup, by = c(&quot;gene_name&quot;=&quot;systematic&quot;))</code></pre>
+<pre><code>## # A tibble: 7 × 6
+##   gene_name nEnvLevDiv levDir common_protein common description   
+##   &lt;chr&gt;          &lt;int&gt;  &lt;dbl&gt; &lt;chr&gt;          &lt;chr&gt;  &lt;chr&gt;         
+## 1 YDL020C            5 -0.657 Rpn4p          RPN4   Transcription…
+## 2 YHR084W            4  0.922 Ste12p         STE12  Transcription…
+## 3 YBL005W            3 -1.25  Pdr3p          PDR3   Transcription…
+## 4 YGL013C            3 -0.428 Pdr1p          PDR1   Transcription…
+## 5 YML007W            3 -0.571 Yap1p          YAP1   Basic leucine…
+## 6 YKL112W            2 -0.400 Abf1p          ABF1   DNA binding p…
+## 7 YOR162C            0 -0.499 Yrr1p          YRR1   Zn2-Cys6 zinc…</code></pre>
+<pre class="r"><code>plotEnvironments(&quot;YFR034C&quot;, .quartet = TRUE)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/pho4-1.png" alt="" width="672" /></p>
+<pre class="r"><code>plotEnvironments(&quot;YOR162C&quot;, .quartet = TRUE)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 60 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 32 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 110 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<pre><code>## Warning: Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).
+## Removed 16 rows containing missing values or values outside the
+## scale range (`geom_ribbon()`).</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/YRR1-1.png" alt="" width="672" /></p>
+<p>Subset of regdf only including regulons with &gt; 30% diverged
+plasticity genes, for GO analysis:</p>
+<pre class="r"><code>GOdf &lt;- regdf |&gt; filter(regulator %in% div30regulators &amp; environment != &quot;YPD&quot;) |&gt; 
+  arrange(regulator_common)
+GOdf|&gt; dplyr::select(regulator_common, environment) |&gt; table()</code></pre>
+<pre><code>##                 environment
+## regulator_common  CC HAP4 Heat LowN
+##            ABF1    0    0   24    0
+##            PDR1  276    0    0    0
+##            PDR3   48    0    0    0
+##            RPN4  214    0    0    0
+##            STE12   6    0    0   63
+##            YAP1  511    1    2    0
+##            YRR1  119   65    0    0</code></pre>
+<pre class="r"><code># writing to RData file (we&#39;ll write it to a csv for Supp materials in GO script)
+save(GOdf, file = &quot;data_files/GOinput.RData&quot;)
+
+# conserved regulators
+GOdf_conserved &lt;- regdf |&gt; filter(!(regulator %in% div30regulators) &amp; environment != &quot;YPD&quot;) |&gt; 
+  arrange(regulator_common)
+GOdf_conserved |&gt; dplyr::select(regulator_common, environment) |&gt; table()</code></pre>
+<pre><code>##                 environment
+## regulator_common  CC Cold HAP4 Heat LowN LowPi
+##           ADR1     1    0    1    0    0     0
+##           AFT1    19    0    0    0    0     0
+##           AFT2     4    0    0    0    0     0
+##           ARG80    1    0    0    0    1     0
+##           ARG81    1    0    0    0    1     0
+##           ARO80    3    0    0    2    0     0
+##           ARR1     3    0    0    0    0     0
+##           CAD1     6    0    0    0    0     0
+##           CAT8     0    0   33    0   15     0
+##           CBF1     1    0  415    0  397     2
+##           CIN5    13    0    0    0    0     0
+##           CRZ1    15    0    0    0    0     0
+##           CST6     0    0   19    0    0     0
+##           CYC8     0    0    1    0    0     0
+##           DAL80    0    0    1    0    0     0
+##           DAL81    0    0    6    0    0     0
+##           ECM22    3    0    0    0    0     0
+##           ERT1     0    0    5    0    1     0
+##           FHL1     0    0    0    2    0     0
+##           FKH1     3    0    0    0    0     0
+##           FKH2     3    0    0    1    0     0
+##           GAT1     3    0    0    0   61     0
+##           GCN4   241    0  438    1   36     0
+##           GCR1     0    0   38    0   22     0
+##           GCR2     0    0   15    0    6     0
+##           GIS1     6    0    0    1    1     0
+##           GLN3    62    0   17    0   13     0
+##           HAA1     1    0    0    0    0     0
+##           HAC1    10    0    0    0    0     0
+##           HAP4     0    0   30    4    0     0
+##           HOT1     0    0    0    2    0     0
+##           HSF1     4    0    1   96    0     0
+##           IFH1     4    0    0    0    1     0
+##           IME1     0    0    1    0    0     0
+##           INO4     0    0   69    0   62     2
+##           IXR1    21    0    0    0    0     0
+##           LEU3     0    0   27    0   12     0
+##           MAC1     5    0    0    0    0     0
+##           MBP1    15    0    0    0    0     0
+##           MCM1     2    0    0    2    1     0
+##           MET32   23    0    0    1    0     0
+##           MET4    23    0    0    0    0     0
+##           MGA1     0    0    0    0   32     0
+##           MGA2     1    0    0    1    0     0
+##           MIG1     0    0    2   10    0     0
+##           MIG2     0    0    1    0    0     0
+##           MSN1     1    0    0    1    0     0
+##           MSN2    48    3   40  176   84     1
+##           MSN4    12    2    0  115   53     0
+##           MSS11    0    0    0    0    8     0
+##           NRG1     1    0    0    0    0     0
+##           OAF1     0    0   43    0   46     0
+##           PHD1     0    0    0    0   22     0
+##           PHO2     0    0    0    0    0     2
+##           PHO4     1    0    0    0    0    25
+##           PIP2     0    0   28    0   26     0
+##           RAP1     0    0    0   92    0     0
+##           RDS2     0    0   25    0    4     0
+##           REB1     0    0    0    1    0     0
+##           RFX1     1    0    0    0    0     0
+##           RIM101   1    0    0    0    0     0
+##           RLM1    10    0    0   10    0     0
+##           ROX1     2    0    4    0    0     0
+##           RPH1    12    0    0    0    0     0
+##           RTG1     1    0    7    0    2     1
+##           RTG2     0    0    0    0    1     0
+##           RTG3     0    0   18    0    3     1
+##           SFL1     0    0    0    0    1     0
+##           SFP1     0    0    0    0   73     0
+##           SIP4     0    0   10    0    0     0
+##           SKN7     0    0    0    2    0     0
+##           SKO1     1    0    0    0    0     0
+##           SMP1     1    0    0    0    0     0
+##           SOK2     0    0    0    1   90     0
+##           SPT23    1    0    0   35    0     0
+##           STB5     0    0  102    0   59     0
+##           SUT1     0    0   16    0    6     0
+##           SWI4    43    0    0    3    0     0
+##           TEC1     1    0    0    0   85     0
+##           TUP1     0    0    1    0    0     0
+##           TYE7     0    0   63    0   14     0
+##           UME6     1    0   21    0    3     0
+##           UPC2     1    0    0    0    0     0
+##           WAR1     3    0    0    0    0     0
+##           XBP1     0    0    0    0    1     0
+##           YAP5     5    0    0    0    0     0
+##           YOX1     1    0    0    0    0     0</code></pre>
+<pre class="r"><code>save(GOdf_conserved, file = &quot;data_files/GOinputConserved.RData&quot;)</code></pre>
+<p>How overlapping are the regulons of the PDR regulators?</p>
+<pre class="r"><code>plotdf &lt;- regdf |&gt; 
+  filter((regulator_common %in% c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;) &amp; environment == &quot;CC&quot;) | 
+           (regulator_common == &quot;YRR1&quot; &amp; environment %in% c(&quot;CC&quot;, &quot;HAP4&quot;))) |&gt;
+  dplyr::select(regulator_common, target) |&gt; unique()
+makeUpsetPlot(plotdf, 
+              .group_name = &quot;regulator_common&quot;, 
+              .group_members = c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;, &quot;YRR1&quot;),
+              .item_names = &quot;target&quot;, .min_comb_size = 1)</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/regulon-overlap-1.png" alt="" width="672" /></p>
+<pre class="r"><code># what if you filter for targets with diverged plasticity?
+plotdf &lt;- regdf |&gt; 
+  filter((regulator_common %in% c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;) &amp; environment == &quot;CC&quot;) | 
+           (regulator_common == &quot;YRR1&quot; &amp; environment %in% c(&quot;CC&quot;, &quot;HAP4&quot;))) |&gt;
+  left_join(y = dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;target&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  filter(plasticity == &quot;diverged&quot;) |&gt; 
+  dplyr::select(regulator_common, target) |&gt; unique()
+makeUpsetPlot(plotdf, 
+              .group_name = &quot;regulator_common&quot;, 
+              .group_members = c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;, &quot;YRR1&quot;),
+              .item_names = &quot;target&quot;, .min_comb_size = 1)</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/regulon-overlap-2.png" alt="" width="672" /></p>
+</div>
+</div>
+<div id="investigating-interesting-examples-from-go-results"
+class="section level2">
+<h2>Investigating interesting examples from GO results</h2>
+<p>YRR1 has strongly divergent regulons, it controls more genes in CC
+than HAP4, but looking at HAP4 first</p>
+<pre class="r"><code>### genes associated with transport in YRR1 regulon in Diauxic Shift:
+# YRR1, PDR1 and 3, YAP1, and IXR1 all regulate FLR1, YBR008C
+p_FLR1 &lt;- plotGenes(&quot;YBR008C&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;, 
+                    .plot_titles = c(&quot;FLR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code># YOR1 has reversed plasticity in hybrid, (low-varying in Spar parent):
+p_YOR1 &lt;- plotGenes(&quot;YGR281W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
+                    .plot_titles = c(&quot;YOR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code># SEC28 and PTR2 decrease after Diauxic shift in Scer, PTR2 has divergent plasticity in cis!
+p_SEC28 &lt;- plotGenes(&quot;YIL076W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
+                     .plot_titles = c(&quot;SEC28, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>p_PTR2 &lt;- plotGenes(&quot;YKR093W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
+                    .plot_titles = c(&quot;PTR2, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code># TPO1, slightly more of a decrease in Spar, also seems to be plasticity divergence in cis
+p_TPO1 &lt;- plotGenes(&quot;YLL028W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
+                    .plot_titles = c(&quot;TPO1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code># PDR12, similar to TPO1, but it starts from a higher level in Spar
+p_PDR12 &lt;- plotGenes(&quot;YPL058C&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
+                     .plot_titles = c(&quot;PDR12, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
+## ℹ Output is grouped by group_id and experiment.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>ggarrange(p_FLR1, p_YOR1, p_SEC28, p_PTR2, p_TPO1, p_PDR12,
+          nrow = 1, ncol = 6)</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-YRR1-HAP4-1.png" alt="" width="672" /></p>
+</div>
+<div id="archive-below" class="section level2">
+<h2>Archive below:</h2>
+</div>
+<div id="paired-prop-diff-tests-rather-than-pct-divergent-plasticity"
+class="section level2">
+<h2>Paired prop diff tests rather than pct divergent plasticity</h2>
+<pre class="r"><code>set.seed(23)
+min_targets &lt;- 10
+n_iter &lt;- 1000</code></pre>
+<div
+id="i.-target-vs-background-in-home-environment-conserved-regulator"
+class="section level3">
+<h3>I. Target vs background in home environment, conserved
+regulator</h3>
+<p>For each regulon with at least <code>r</code>min_targets` targets of
+a conserved regulator in the home environment, prop of target genes with
+divergent plasticity minus prop of random genes with divergent
+plasticity in the home environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  filter(plasticity == &quot;conserved&quot;)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(regulator_set$regulator, regulator_set$environment, \(r, e) {
+  # target
+  target_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+    dplyr::select(target) |&gt; pull()
+  target_plast_status &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% target_set) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  prop_target &lt;- sum(target_plast_status == &quot;diverged&quot;)/length(target_plast_status)
+  # background
+  background_set &lt;- finaldf |&gt; filter(experiment == e) |&gt; dplyr::select(gene_name) |&gt; 
+    pull() |&gt; setdiff(y = target_set)
+  prop_background_samples &lt;- purrr::map(c(1:n_iter), \(i) {
+    background_set_i &lt;- background_set |&gt; sample(size = length(target_set),
+                                                 replace = FALSE)
+    background_plast_status_i &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% background_set_i) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+    prop_background_i &lt;- sum(background_plast_status_i == &quot;diverged&quot;)/length(background_plast_status_i)
+    return(prop_background_i)
+  }) |&gt; unlist()
+  prop_background &lt;- sum(prop_background_samples)/n_iter
+  return(tibble(regulator = r,
+                environment = e, 
+                prop_obs = prop_target, 
+                prop_null = prop_background))
+}) |&gt; purrr::reduce(.f = bind_rows)
+n_extreme &lt;- sum(plotdf$prop_obs &lt; plotdf$prop_null)
+prop_extreme &lt;- n_extreme/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets - background&quot;) +
+  ggtitle(paste(&quot;Home environment, conserved regulator, n = &quot;, nrow(regulator_set),
+                &quot;\nproportion less than 0:&quot;, n_extreme, &quot;/&quot;, nrow(plotdf), &quot;=&quot;, round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-8-1.png" alt="" width="672" />
+### II. Target vs background in home environment, diverged regulator For
+each regulon with at least <code>r</code>min_targets` targets of a
+conserved regulator in the home environment, prop of target genes with
+divergent plasticity minus prop of random genes with divergent
+plasticity in the home environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  filter(plasticity == &quot;diverged&quot;)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(regulator_set$regulator, regulator_set$environment, \(r, e) {
+  # target
+  target_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+    dplyr::select(target) |&gt; pull()
+  target_plast_status &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% target_set) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  prop_target &lt;- sum(target_plast_status == &quot;diverged&quot;)/length(target_plast_status)
+  # background
+  background_set &lt;- finaldf |&gt; filter(experiment == e) |&gt; dplyr::select(gene_name) |&gt; 
+    pull() |&gt; setdiff(y = target_set)
+  prop_background_samples &lt;- purrr::map(c(1:n_iter), \(i) {
+    background_set_i &lt;- background_set |&gt; 
+      sample(size = length(target_set),
+             replace = FALSE)
+    background_plast_status_i &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% background_set_i) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+    prop_background_i &lt;- sum(background_plast_status_i == &quot;diverged&quot;)/length(background_plast_status_i)
+    return(prop_background_i)
+  }) |&gt; unlist()
+  prop_background &lt;- sum(prop_background_samples)/n_iter
+  return(tibble(regulator = r,
+                environment = e, 
+                prop_obs = prop_target, 
+                prop_null = prop_background))
+}) |&gt; purrr::reduce(.f = bind_rows)
+n_extreme &lt;- sum(plotdf$prop_obs &lt; plotdf$prop_null)
+prop_extreme &lt;- n_extreme/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets - background&quot;) +
+  ggtitle(paste(&quot;Home environment, diverged regulator, n = &quot;, nrow(regulator_set),
+                &quot;\nproportion less than 0:&quot;, n_extreme, &quot;/&quot;, nrow(plotdf), &quot;=&quot;, round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-9-1.png" alt="" width="672" /></p>
+</div>
+<div id="iii.-target-home-vs-target-alternate-conserved-regulator"
+class="section level3">
+<h3>III. Target home vs Target alternate, conserved regulator</h3>
+<p>For each regulon with at least 10 targets of a conserved regulator in
+the home environment, prop of target genes with divergent plasticity
+minus prop of random genes with divergent plasticity in the home
+environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  filter(plasticity == &quot;conserved&quot;)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(
+  regulator_set$regulator, 
+  regulator_set$environment, 
+  \(r, e) {
+    # home
+    home_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+      dplyr::select(target) |&gt; pull()
+    home_plast_status &lt;- finaldf |&gt; 
+      filter(experiment == e &amp; gene_name %in% home_set) |&gt; 
+      dplyr::select(plasticity) |&gt; pull()
+    prop_home &lt;- sum(home_plast_status == &quot;diverged&quot;)/length(home_plast_status)
+    # alt
+    alt_plast_status &lt;- finaldf |&gt; 
+      filter(gene_name %in% home_set &amp; experiment != e) |&gt; 
+      dplyr::select(plasticity) |&gt; pull()
+    prop_alt &lt;- sum(alt_plast_status == &quot;diverged&quot;)/length(alt_plast_status)
+    return(tibble(regulator = r, environment = e, 
+                  prop_obs = prop_home, prop_null = prop_alt))
+    }) |&gt; purrr::reduce(.f = bind_rows)
+prop_extreme &lt;- sum(plotdf$prop_obs &lt; plotdf$prop_null)/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets home - targets alt&quot;) +
+  ggtitle(paste(&quot;Home vs alternative environment, 
+                conserved regulator, n = &quot;, nrow(regulator_set),
+                &quot;\nproportion less than 0 = &quot;, round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-10-1.png" alt="" width="672" />
+### IV. Target home vs Target alternate, diverged regulator For each
+regulon with at least 10 targets of a conserved regulator in the home
+environment, prop of target genes with divergent plasticity minus prop
+of random genes with divergent plasticity in the home environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
+  filter(plasticity == &quot;diverged&quot;)</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(regulator_set$regulator, regulator_set$environment, \(r, e) {
+  home_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+    dplyr::select(target) |&gt; pull()
+  home_plast_status &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% home_set) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  alt_plast_status &lt;- finaldf |&gt; filter(gene_name %in% home_set &amp; experiment != e) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  prop_home &lt;- sum(home_plast_status == &quot;diverged&quot;)/length(home_plast_status)
+  prop_alt &lt;- sum(alt_plast_status == &quot;diverged&quot;)/length(alt_plast_status)
+  return(tibble(regulator = r, environment = e, 
+                prop_obs = prop_home, prop_null = prop_alt))
+}) |&gt; purrr::reduce(.f = bind_rows)
+prop_extreme &lt;- sum(plotdf$prop_obs &lt; plotdf$prop_null)/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets home - targets alt&quot;) +
+  ggtitle(paste(&quot;Home vs alternative environment, diverged regulator, n = &quot;, nrow(regulator_set),
+                &quot;\nproportion less than 0 = &quot;, round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-11-1.png" alt="" width="672" />
+### V. Target vs background in home environment, any regulator For each
+regulon with at least <code>r</code>min_targets` targets of a conserved
+regulator in the home environment, prop of target genes with divergent
+plasticity minus prop of random genes with divergent plasticity in the
+home environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(regulator_set$regulator, regulator_set$environment, \(r, e) {
+  # target
+  target_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+    dplyr::select(target) |&gt; pull()
+  target_plast_status &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% target_set) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  prop_target &lt;- sum(target_plast_status == &quot;diverged&quot;)/length(target_plast_status)
+  # background
+  background_set &lt;- finaldf |&gt; filter(experiment == e) |&gt; dplyr::select(gene_name) |&gt; 
+    pull() |&gt; setdiff(y = target_set)
+  prop_background_samples &lt;- purrr::map(c(1:n_iter), \(i) {
+    background_set_i &lt;- background_set |&gt; 
+      sample(size = length(target_set),
+             replace = FALSE)
+    background_plast_status_i &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% background_set_i) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+    prop_background_i &lt;- sum(background_plast_status_i == &quot;diverged&quot;)/length(background_plast_status_i)
+    return(prop_background_i)
+  }) |&gt; unlist()
+  prop_background &lt;- sum(prop_background_samples)/n_iter
+  return(tibble(regulator = r,
+                environment = e, 
+                prop_obs = prop_target, 
+                prop_null = prop_background))
+}) |&gt; purrr::reduce(.f = bind_rows)
+prop_extreme &lt;- sum(plotdf$prop_obs &lt; plotdf$prop_null)/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets - background&quot;) +
+  ggtitle(paste(&quot;Home environment, n = &quot;, nrow(regulator_set),
+                &quot;\nproportion less than 0 = &quot;, round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-12-1.png" alt="" width="672" /></p>
+</div>
+<div id="v.-target-home-vs-target-alternate-any-regulator"
+class="section level3">
+<h3>V. Target home vs Target alternate, any regulator</h3>
+<p>For each regulon with at least 10 targets of a conserved regulator in
+the home environment, prop of target genes with divergent plasticity
+minus prop of random genes with divergent plasticity in the home
+environment</p>
+<pre class="r"><code>regulator_set &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
+  group_by(regulator, environment) |&gt; 
+  summarise(nTarget = length(target)) |&gt; 
+  filter(nTarget &gt; min_targets) |&gt; 
+  dplyr::select(regulator, environment) |&gt; unique() |&gt; 
+  left_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
+            by = c(&quot;regulator&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
+<pre><code>## `summarise()` has regrouped the output.
+## ℹ Summaries were computed grouped by regulator and environment.
+## ℹ Output is grouped by regulator.
+## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
+## ℹ Use `summarise(.by = c(regulator, environment))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+<pre class="r"><code>plotdf &lt;- purrr::map2(regulator_set$regulator, regulator_set$environment, \(r, e) {
+  home_set &lt;- regdf |&gt; filter(regulator == r &amp; environment == e) |&gt; 
+    dplyr::select(target) |&gt; pull()
+  home_plast_status &lt;- finaldf |&gt; 
+    filter(experiment == e &amp; gene_name %in% home_set) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  alt_plast_status &lt;- finaldf |&gt; filter(gene_name %in% home_set &amp; experiment != e) |&gt; 
+    dplyr::select(plasticity) |&gt; pull()
+  prop_home &lt;- sum(home_plast_status == &quot;diverged&quot;)/length(home_plast_status)
+  prop_alt &lt;- sum(alt_plast_status == &quot;diverged&quot;)/length(alt_plast_status)
+  return(tibble(regulator = r, environment = e, 
+                prop_obs = prop_home, prop_null = prop_alt))
+}) |&gt; purrr::reduce(.f = bind_rows)
+prop_extreme &lt;- (1 + sum(plotdf$prop_obs &lt; plotdf$prop_null))/nrow(plotdf)
+ggplot(plotdf, aes(x = prop_obs - prop_null)) +
+  geom_histogram() +
+  xlab(&quot;difference in proportion of diverged plasticity\ntargets home - targets alt&quot;) +
+  ggtitle(paste(&quot;Home vs alternative environment, n = &quot;, 
+                nrow(regulator_set),
+                &quot;\nproportion less than 0 = &quot;, 
+                round(prop_extreme, digits = 3)))</code></pre>
+<pre><code>## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-13-1.png" alt="" width="672" /></p>
+</div>
+</div>
+<div
+id="bootstrap-previous-version-that-doesnt-directly-test-home-vs-alternative-enrichment-of-plasticity-conservation-relative-to-background-non-target-genes"
+class="section level2">
+<h2>Bootstrap previous version that doesn’t directly test home vs
+alternative enrichment of plasticity conservation relative to background
+non-target genes</h2>
 <pre class="r"><code>plotdf &lt;- regdf |&gt; dplyr::select(regulator, target, environment) |&gt; 
   pivot_longer(cols = c(&quot;regulator&quot;, &quot;target&quot;),
                names_to = &quot;type&quot;, values_to = &quot;gene_name&quot;) |&gt; 
@@ -1193,6 +2129,7 @@ plotResamplingTestOn0to1Scale(.observed_value = observed_pct_div_plast$pct_div_p
 <p><img src="Fig_yeastract_files/figure-html/regulator-target-plasticity-permutation-alternative-1.png" alt="" width="672" />
 Saving to PDF:</p>
 <pre class="r"><code># ggsave(&quot;paper_figures/Yeastract/bootstrap_alt.pdf&quot;, width = 4, height = 3)</code></pre>
+</div>
 </div>
 <div
 id="repeating-for-supplemental-figure-separating-the-6-environments"
@@ -1311,7 +2248,7 @@ home environment:</p>
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-1-1.png" alt="" width="672" /></p>
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-14-1.png" alt="" width="672" /></p>
 <p>Saving to PDF:</p>
 <pre class="r"><code># ggsave(&quot;paper_figures/Yeastract/bootstrap_home_separate_e.pdf&quot;, width = 12, height = 3.5)</code></pre>
 <p>Repeat for alternate environments</p>
@@ -1435,7 +2372,7 @@ ggarrange(plotlist = plotlist_targets, nrow = 3, ncol = 2)</code></pre>
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.
 ## `stat_bin()` using `bins = 30`. Pick better value `binwidth`.</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-2-1.png" alt="" width="672" />
+<p><img src="Fig_yeastract_files/figure-html/unnamed-chunk-15-1.png" alt="" width="672" />
 Saving to PDF:</p>
 <pre class="r"><code># ggsave(&quot;paper_figures/Yeastract/bootstrap_alt_separate_e.pdf&quot;, width = 12, height = 3.5)</code></pre>
 <div
@@ -1716,8 +2653,8 @@ plot_table &lt;- plotdf |&gt; filter(nRegulators &gt; 0) |&gt; group_by(experime
 ## ℹ Summaries were computed grouped by experiment and nRegulators.
 ## ℹ Output is grouped by experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(experiment, nRegulators))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(experiment, nRegulators))` for
+##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code># plotdf_downsampled &lt;- plotdf |&gt; group_by(experiment, plasticity) |&gt; 
 #   slice_sample(n = min(plot_table$n))
 p &lt;- ggplot(filter(plotdf, nRegulators &gt; 0), aes(x = nRegulators)) +
@@ -1739,8 +2676,9 @@ p &lt;- ggplot(filter(plotdf, nRegulators &gt; 0), aes(x = nRegulators)) +
   scale_fill_discrete(limits = c(&quot;conserved&quot;, &quot;diverged&quot;),
                       type = c(colordf$type[colordf$limits == &quot;conserved level and plasticity&quot;],
                              colordf$type[colordf$limits == &quot;diverged level and plasticity&quot;]))</code></pre>
-<pre><code>## Warning in geom_histogram(aes(fill = plasticity), stat = &quot;count&quot;, position =
-## &quot;dodge&quot;): Ignoring unknown parameters: `binwidth` and `bins`</code></pre>
+<pre><code>## Warning in geom_histogram(aes(fill = plasticity), stat = &quot;count&quot;,
+## position = &quot;dodge&quot;): Ignoring unknown parameters: `binwidth` and
+## `bins`</code></pre>
 <pre class="r"><code>p</code></pre>
 <pre><code>## Warning: Width not defined
 ## ℹ Set with `position_dodge(width = ...)`</code></pre>
@@ -1769,19 +2707,21 @@ p</code></pre>
                                colordf$type[colordf$limits == &quot;diverged level and plasticity&quot;])) +
   ylim(c(0, 1560))</code></pre>
 <pre><code>## Warning in geom_histogram(aes(fill = plasticity), position =
-## position_dodge(width = 0.5), : Ignoring unknown parameters: `binwidth` and
-## `bins`</code></pre>
-<pre><code>## Warning: The `label.size` argument of `geom_label()` is deprecated as of ggplot2 3.5.0.
+## position_dodge(width = 0.5), : Ignoring unknown parameters:
+## `binwidth` and `bins`</code></pre>
+<pre><code>## Warning: The `label.size` argument of `geom_label()` is deprecated as of
+## ggplot2 3.5.0.
 ## ℹ Please use the `linewidth` argument instead.
 ## This warning is displayed once per session.
-## Call `lifecycle::last_lifecycle_warnings()` to see where this warning was
-## generated.</code></pre>
+## Call `lifecycle::last_lifecycle_warnings()` to see where this
+## warning was generated.</code></pre>
 <pre class="r"><code>p</code></pre>
-<pre><code>## Warning: The dot-dot notation (`..count..`) was deprecated in ggplot2 3.4.0.
+<pre><code>## Warning: The dot-dot notation (`..count..`) was deprecated in ggplot2
+## 3.4.0.
 ## ℹ Please use `after_stat(count)` instead.
 ## This warning is displayed once per session.
-## Call `lifecycle::last_lifecycle_warnings()` to see where this warning was
-## generated.</code></pre>
+## Call `lifecycle::last_lifecycle_warnings()` to see where this
+## warning was generated.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/histogram-all-environments-1.png" alt="" width="672" /></p>
 <pre class="r"><code>pdf(&quot;paper_figures/Yeastract/histogram_allEnv.pdf&quot;,
     width = 3, height = 2)
@@ -1790,409 +2730,6 @@ dev.off()</code></pre>
 <pre><code>## quartz_off_screen 
 ##                 2</code></pre>
 </div>
-<div
-id="supplemental-table-4-regulators-and-their-regulons-in-each-environment"
-class="section level2">
-<h2>Supplemental Table 4: regulators and their regulons in each
-environment</h2>
-<pre class="r"><code>plotdf &lt;- tfdf |&gt; dplyr::rename(c(&quot;home&quot;=&quot;experiment&quot;, &quot;tf&quot;=&quot;gene_name&quot;))
-# dataframe of fraction conserved plasticity in each environment (same starting code as from regulon-pct-conserved-plasticity)
-consplastdf &lt;- purrr::map2(plotdf$tf, plotdf$home, \(tf, h) {
-  home_mat &lt;- regmats[[h]]
-  h_idxs &lt;- finaldf |&gt; filter(experiment == h) |&gt; 
-    dplyr::select(gene_name) |&gt; pull()
-  regulon_idxs &lt;- intersect(colnames(home_mat)[home_mat[tf,] &gt; 0], h_idxs)
-  outdf &lt;- purrr::map(ExperimentNames, \(e) {
-    e_plast_genes &lt;- finaldf |&gt;
-      filter(experiment == e &amp; plasticity == &quot;conserved&quot;) |&gt;
-      dplyr::select(gene_name) |&gt; pull()
-    e_genedf &lt;- tibble(tf = tf,
-                       home = h,
-                       experiment = e,
-                       n = length(regulon_idxs),
-                       nConsPlast = sum(regulon_idxs %in% e_plast_genes))
-    return(e_genedf)
-  }) |&gt; purrr::reduce(.f = bind_rows)
-  return(outdf)
-}) |&gt; purrr::reduce(.f = bind_rows) |&gt; 
-  mutate(pct_cons_plast = nConsPlast/n) |&gt; 
-  dplyr::select(tf, home, experiment, pct_cons_plast) |&gt; 
-  pivot_wider(id_cols = c(&quot;tf&quot;, &quot;home&quot;),
-              names_from = &quot;experiment&quot;,
-              values_from = &quot;pct_cons_plast&quot;,
-              names_prefix = &quot;percent_conserved_plasticity_&quot;)
-suppTable4 &lt;- tfdf |&gt; dplyr::rename(c(&quot;home&quot;=&quot;experiment&quot;, &quot;tf&quot;=&quot;gene_name&quot;, 
-                               &quot;regulon_size&quot;=&quot;out_degree_e&quot;, 
-                               &quot;log2foldChange_parents&quot;=&quot;effect_size_species&quot;,
-                               &quot;log2foldChange_hybrid&quot;=&quot;effect_size_allele&quot;,
-                               &quot;padj_parents&quot;=&quot;padj_species&quot;,
-                               &quot;padj_hybrid&quot;=&quot;padj_allele&quot;)) |&gt; 
-  left_join(y = dplyr::select(yeastract_lookup, 
-                       common, systematic), 
-            by = c(&quot;tf&quot;=&quot;systematic&quot;)) |&gt; 
-  dplyr::select(home, tf, common, regulon_size,
-         log2foldChange_parents,
-         log2foldChange_hybrid,
-         padj_parents, padj_hybrid, plasticity, 
-         cor_parents, cor_hybrid, cor_scer, cor_spar) |&gt; 
-  left_join(y = consplastdf, by = c(&quot;tf&quot;, &quot;home&quot;))</code></pre>
-<p>Writing supp table to csv:</p>
-<pre class="r"><code># write_csv(suppTable4, file = &quot;data_files/Supplementary_Table4.csv&quot;,
-#           col_names = TRUE)</code></pre>
-<div
-id="fraction-of-regulator-targets-with-conserved-vs-diverged-plasticity"
-class="section level3">
-<h3>Fraction of regulator targets with conserved vs diverged
-plasticity</h3>
-<pre class="r"><code>plotdf &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
-  inner_join(dplyr::select(finaldf, gene_name, experiment),
-                             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
-                                    &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
-  inner_join(dplyr::select(finaldf, gene_name, experiment, plasticity),
-                             by = c(&quot;target&quot;=&quot;gene_name&quot;,
-                                    &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
-  group_by(regulator_common, regulator) |&gt; 
-  summarise(nTargets = length(unique(target)),
-            nTargets_nonunique = n(), # some might be the same target in multiple environments. This won&#39;t affect pctDivPlast as long as we count them twice in the denominator, but it will affect our filter. We want 20 unique targets as our cutoff.
-            nDivPlast = sum(plasticity == &quot;diverged&quot;, na.rm = TRUE)) |&gt; 
-  filter(nTargets &gt;= 20) |&gt; 
-  mutate(pctDivPlast = nDivPlast/nTargets_nonunique) </code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator_common and regulator.
-## ℹ Output is grouped by regulator_common.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator_common, regulator))` for per-operation
-##   grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code>plotdf |&gt; 
-  arrange(desc(pctDivPlast))</code></pre>
-<pre><code>## # A tibble: 29 × 6
-## # Groups:   regulator_common [29]
-##    regulator_common regulator nTargets nTargets_nonunique nDivPlast pctDivPlast
-##    &lt;chr&gt;            &lt;chr&gt;        &lt;int&gt;              &lt;int&gt;     &lt;int&gt;       &lt;dbl&gt;
-##  1 PDR3             YBL005W         38                 38        18       0.474
-##  2 YAP1             YML007W        413                416       169       0.406
-##  3 ABF1             YKL112W         23                 23         9       0.391
-##  4 PDR1             YGL013C        226                226        83       0.367
-##  5 STE12            YHR084W         54                 55        19       0.345
-##  6 YRR1             YOR162C        151                172        59       0.343
-##  7 RPN4             YDL020C        199                199        68       0.342
-##  8 CBF1             YJR060W        404                752       224       0.298
-##  9 TEC1             YBR083W         73                 74        22       0.297
-## 10 GCN4             YEL009C        446                583       172       0.295
-## # ℹ 19 more rows</code></pre>
-<pre class="r"><code>div30regulators &lt;- plotdf |&gt; filter(pctDivPlast &gt; 0.3) |&gt; 
-  dplyr::select(regulator) |&gt; pull()</code></pre>
-<pre><code>## Adding missing grouping variables: `regulator_common`</code></pre>
-<pre class="r"><code>p &lt;- ggplot(plotdf, aes(x = nTargets, y = pctDivPlast)) + 
-  geom_point(alpha = 0.5, aes(color = pctDivPlast &gt; 0.3)) +
-  geom_text(data = filter(plotdf, pctDivPlast &gt; 0.3),
-            aes(label = regulator_common, color = pctDivPlast &gt; 0.3), 
-            check_overlap = FALSE, position = position_jitter(width = 0, height = 0.03,
-                                                              seed = 4),
-            size = 3) +
-  # geom_text(data = filter(plotdf, pctDivPlast &lt;= 0.3),
-  #           aes(label = regulator_common, color = pctDivPlast &gt; 0.3), 
-  #           check_overlap = TRUE, nudge_x = 0, nudge_y = 0.02, size = 3.5) +
-  geom_hline(yintercept = 0.3, alpha = 0.5) +
-  scale_color_manual(values = c(&quot;TRUE&quot;=&quot;red&quot;, &quot;FALSE&quot;=&quot;black&quot;)) +
-  theme_classic() +
-  theme(legend.position = &quot;none&quot;) +
-  ylab(&quot;proportion&quot;) +
-  ggtitle(&quot;proportion of regulatory targets\nwith diverged plasticity&quot;)
-p</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/pct-div-plast-per-TF-plot-1.png" alt="" width="672" /></p>
-<p>pdf for figure:</p>
-<pre class="r"><code>pdf(&quot;paper_figures/Yeastract/pctDivergedPlasticityPerTF.pdf&quot;,
-    width = 3, height = 3)
-p
-dev.off()</code></pre>
-<pre><code>## quartz_off_screen 
-##                 2</code></pre>
-<p>Any cis-diverging regulators with more than 30% diverged targets?</p>
-<pre class="r"><code>dplyr::select(finaldf, gene_name, experiment,
-                              cor_scer, cor_spar, cor_hybrid,
-                              effect_size_allele, padj_allele) |&gt; 
-  filter(gene_name %in% div30regulators) |&gt; 
-  group_by(gene_name) |&gt; 
-  summarise(nEnvLevDiv= sum(padj_allele &lt; 0.05),
-            levDir = mean(effect_size_allele)) |&gt; 
-  dplyr::arrange(desc(nEnvLevDiv)) |&gt; 
-  left_join(yeastract_lookup, by = c(&quot;gene_name&quot;=&quot;systematic&quot;))</code></pre>
-<pre><code>## # A tibble: 7 × 6
-##   gene_name nEnvLevDiv levDir common_protein common description                  
-##   &lt;chr&gt;          &lt;int&gt;  &lt;dbl&gt; &lt;chr&gt;          &lt;chr&gt;  &lt;chr&gt;                        
-## 1 YDL020C            5 -0.657 Rpn4p          RPN4   Transcription factor that st…
-## 2 YHR084W            4  0.922 Ste12p         STE12  Transcription factor that is…
-## 3 YBL005W            3 -1.25  Pdr3p          PDR3   Transcriptional activator of…
-## 4 YGL013C            3 -0.428 Pdr1p          PDR1   Transcription factor that re…
-## 5 YML007W            3 -0.571 Yap1p          YAP1   Basic leucine zipper (bZIP) …
-## 6 YKL112W            2 -0.400 Abf1p          ABF1   DNA binding protein with pos…
-## 7 YOR162C            0 -0.499 Yrr1p          YRR1   Zn2-Cys6 zinc-finger transcr…</code></pre>
-<pre class="r"><code>plotEnvironments(&quot;YFR034C&quot;, .quartet = TRUE)</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/pho4-1.png" alt="" width="672" /></p>
-<pre class="r"><code>plotEnvironments(&quot;YOR162C&quot;, .quartet = TRUE)</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 60 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 32 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 110 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<pre><code>## Warning: Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).
-## Removed 16 rows containing missing values or values outside the scale range
-## (`geom_ribbon()`).</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/YRR1-1.png" alt="" width="672" /></p>
-<p>Subset of regdf only including regulons with &gt; 30% diverged
-plasticity genes, for GO analysis:</p>
-<pre class="r"><code>GOdf &lt;- regdf |&gt; filter(regulator %in% div30regulators &amp; environment != &quot;YPD&quot;) |&gt; 
-  arrange(regulator_common)
-GOdf|&gt; dplyr::select(regulator_common, environment) |&gt; table()</code></pre>
-<pre><code>##                 environment
-## regulator_common  CC HAP4 Heat LowN
-##            ABF1    0    0   24    0
-##            PDR1  276    0    0    0
-##            PDR3   48    0    0    0
-##            RPN4  214    0    0    0
-##            STE12   6    0    0   63
-##            YAP1  511    1    2    0
-##            YRR1  119   65    0    0</code></pre>
-<pre class="r"><code># writing to RData file (we&#39;ll write it to a csv for Supp materials in GO script)
-save(GOdf, file = &quot;data_files/GOinput.RData&quot;)
-
-# conserved regulators
-GOdf_conserved &lt;- regdf |&gt; filter(!(regulator %in% div30regulators) &amp; environment != &quot;YPD&quot;) |&gt; 
-  arrange(regulator_common)
-GOdf_conserved |&gt; dplyr::select(regulator_common, environment) |&gt; table()</code></pre>
-<pre><code>##                 environment
-## regulator_common  CC Cold HAP4 Heat LowN LowPi
-##           ADR1     1    0    1    0    0     0
-##           AFT1    19    0    0    0    0     0
-##           AFT2     4    0    0    0    0     0
-##           ARG80    1    0    0    0    1     0
-##           ARG81    1    0    0    0    1     0
-##           ARO80    3    0    0    2    0     0
-##           ARR1     3    0    0    0    0     0
-##           CAD1     6    0    0    0    0     0
-##           CAT8     0    0   33    0   15     0
-##           CBF1     1    0  415    0  397     2
-##           CIN5    13    0    0    0    0     0
-##           CRZ1    15    0    0    0    0     0
-##           CST6     0    0   19    0    0     0
-##           CYC8     0    0    1    0    0     0
-##           DAL80    0    0    1    0    0     0
-##           DAL81    0    0    6    0    0     0
-##           ECM22    3    0    0    0    0     0
-##           ERT1     0    0    5    0    1     0
-##           FHL1     0    0    0    2    0     0
-##           FKH1     3    0    0    0    0     0
-##           FKH2     3    0    0    1    0     0
-##           GAT1     3    0    0    0   61     0
-##           GCN4   241    0  438    1   36     0
-##           GCR1     0    0   38    0   22     0
-##           GCR2     0    0   15    0    6     0
-##           GIS1     6    0    0    1    1     0
-##           GLN3    62    0   17    0   13     0
-##           HAA1     1    0    0    0    0     0
-##           HAC1    10    0    0    0    0     0
-##           HAP4     0    0   30    4    0     0
-##           HOT1     0    0    0    2    0     0
-##           HSF1     4    0    1   96    0     0
-##           IFH1     4    0    0    0    1     0
-##           IME1     0    0    1    0    0     0
-##           INO4     0    0   69    0   62     2
-##           IXR1    21    0    0    0    0     0
-##           LEU3     0    0   27    0   12     0
-##           MAC1     5    0    0    0    0     0
-##           MBP1    15    0    0    0    0     0
-##           MCM1     2    0    0    2    1     0
-##           MET32   23    0    0    1    0     0
-##           MET4    23    0    0    0    0     0
-##           MGA1     0    0    0    0   32     0
-##           MGA2     1    0    0    1    0     0
-##           MIG1     0    0    2   10    0     0
-##           MIG2     0    0    1    0    0     0
-##           MSN1     1    0    0    1    0     0
-##           MSN2    48    3   40  176   84     1
-##           MSN4    12    2    0  115   53     0
-##           MSS11    0    0    0    0    8     0
-##           NRG1     1    0    0    0    0     0
-##           OAF1     0    0   43    0   46     0
-##           PHD1     0    0    0    0   22     0
-##           PHO2     0    0    0    0    0     2
-##           PHO4     1    0    0    0    0    25
-##           PIP2     0    0   28    0   26     0
-##           RAP1     0    0    0   92    0     0
-##           RDS2     0    0   25    0    4     0
-##           REB1     0    0    0    1    0     0
-##           RFX1     1    0    0    0    0     0
-##           RIM101   1    0    0    0    0     0
-##           RLM1    10    0    0   10    0     0
-##           ROX1     2    0    4    0    0     0
-##           RPH1    12    0    0    0    0     0
-##           RTG1     1    0    7    0    2     1
-##           RTG2     0    0    0    0    1     0
-##           RTG3     0    0   18    0    3     1
-##           SFL1     0    0    0    0    1     0
-##           SFP1     0    0    0    0   73     0
-##           SIP4     0    0   10    0    0     0
-##           SKN7     0    0    0    2    0     0
-##           SKO1     1    0    0    0    0     0
-##           SMP1     1    0    0    0    0     0
-##           SOK2     0    0    0    1   90     0
-##           SPT23    1    0    0   35    0     0
-##           STB5     0    0  102    0   59     0
-##           SUT1     0    0   16    0    6     0
-##           SWI4    43    0    0    3    0     0
-##           TEC1     1    0    0    0   85     0
-##           TUP1     0    0    1    0    0     0
-##           TYE7     0    0   63    0   14     0
-##           UME6     1    0   21    0    3     0
-##           UPC2     1    0    0    0    0     0
-##           WAR1     3    0    0    0    0     0
-##           XBP1     0    0    0    0    1     0
-##           YAP5     5    0    0    0    0     0
-##           YOX1     1    0    0    0    0     0</code></pre>
-<pre class="r"><code>save(GOdf_conserved, file = &quot;data_files/GOinputConserved.RData&quot;)</code></pre>
-<p>How overlapping are the regulons of the PDR regulators?</p>
-<pre class="r"><code>plotdf &lt;- regdf |&gt; 
-  filter((regulator_common %in% c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;) &amp; environment == &quot;CC&quot;) | 
-           (regulator_common == &quot;YRR1&quot; &amp; environment %in% c(&quot;CC&quot;, &quot;HAP4&quot;))) |&gt;
-  dplyr::select(regulator_common, target) |&gt; unique()
-makeUpsetPlot(plotdf, 
-              .group_name = &quot;regulator_common&quot;, 
-              .group_members = c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;, &quot;YRR1&quot;),
-              .item_names = &quot;target&quot;, .min_comb_size = 1)</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/regulon-overlap-1.png" alt="" width="672" /></p>
-<pre class="r"><code># what if you filter for targets with diverged plasticity?
-plotdf &lt;- regdf |&gt; 
-  filter((regulator_common %in% c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;) &amp; environment == &quot;CC&quot;) | 
-           (regulator_common == &quot;YRR1&quot; &amp; environment %in% c(&quot;CC&quot;, &quot;HAP4&quot;))) |&gt;
-  left_join(y = dplyr::select(finaldf, gene_name, experiment, plasticity),
-            by = c(&quot;target&quot;=&quot;gene_name&quot;, &quot;environment&quot;=&quot;experiment&quot;)) |&gt; 
-  filter(plasticity == &quot;diverged&quot;) |&gt; 
-  dplyr::select(regulator_common, target) |&gt; unique()
-makeUpsetPlot(plotdf, 
-              .group_name = &quot;regulator_common&quot;, 
-              .group_members = c(&quot;PDR1&quot;, &quot;PDR3&quot;, &quot;RPN4&quot;, &quot;YAP1&quot;, &quot;YRR1&quot;),
-              .item_names = &quot;target&quot;, .min_comb_size = 1)</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/regulon-overlap-2.png" alt="" width="672" /></p>
-</div>
-</div>
-<div id="investigating-interesting-examples-from-go-results"
-class="section level2">
-<h2>Investigating interesting examples from GO results</h2>
-<p>YRR1 has strongly divergent regulons, it controls more genes in CC
-than HAP4, but looking at HAP4 first</p>
-<pre class="r"><code>### genes associated with transport in YRR1 regulon in Diauxic Shift:
-# YRR1, PDR1 and 3, YAP1, and IXR1 all regulate FLR1, YBR008C
-p_FLR1 &lt;- plotGenes(&quot;YBR008C&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;, 
-                    .plot_titles = c(&quot;FLR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code># YOR1 has reversed plasticity in hybrid, (low-varying in Spar parent):
-p_YOR1 &lt;- plotGenes(&quot;YGR281W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
-                    .plot_titles = c(&quot;YOR1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code># SEC28 and PTR2 decrease after Diauxic shift in Scer, PTR2 has divergent plasticity in cis!
-p_SEC28 &lt;- plotGenes(&quot;YIL076W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
-                     .plot_titles = c(&quot;SEC28, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code>p_PTR2 &lt;- plotGenes(&quot;YKR093W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
-                    .plot_titles = c(&quot;PTR2, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code># TPO1, slightly more of a decrease in Spar, also seems to be plasticity divergence in cis
-p_TPO1 &lt;- plotGenes(&quot;YLL028W&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
-                    .plot_titles = c(&quot;TPO1, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code># PDR12, similar to TPO1, but it starts from a higher level in Spar
-p_PDR12 &lt;- plotGenes(&quot;YPL058C&quot;, .quartet = TRUE, .experiment_name = &quot;HAP4&quot;,
-                     .plot_titles = c(&quot;PDR12, regulated by YRR1 \n(GO: transport)\n in Diauxic Shift&quot;))</code></pre>
-<pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
-## ℹ Output is grouped by group_id and experiment.
-## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
-<pre class="r"><code>ggarrange(p_FLR1, p_YOR1, p_SEC28, p_PTR2, p_TPO1, p_PDR12,
-          nrow = 1, ncol = 6)</code></pre>
-<p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-YRR1-HAP4-1.png" alt="" width="672" /></p>
-</div>
-<div id="archive-below" class="section level2">
-<h2>Archive below:</h2>
 <div
 id="are-regulators-diverging-in-expression-level-associated-with-more-divergent-regulons"
 class="section level3">
@@ -2219,12 +2756,13 @@ divergence predict regulon <plasticity or level> divergence?</p>
             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
                    &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code># R-squarred
 test &lt;- lm(mean_cor ~ effect_size_species, data = plotdf)
 summary(test)</code></pre>
@@ -2266,10 +2804,10 @@ p_parent_plast</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 12 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/volcano-parent-level-vs-target-plasticity-1.png" alt="" width="672" /></p>
 <pre class="r"><code>plotdf &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
   full_join(y = finaldf,
@@ -2287,12 +2825,13 @@ p_parent_plast</code></pre>
             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
                    &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code># R-squarred
 test &lt;- lm(mean_cor ~ effect_size_allele, data = plotdf)
 summary(test)</code></pre>
@@ -2334,10 +2873,10 @@ p_hybrid_plast</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 12 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/volcano-hybrid-level-vs-target-plasticity-1.png" alt="" width="672" /></p>
 <pre class="r"><code>plotdf &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
   inner_join(y = finaldf,
@@ -2355,12 +2894,13 @@ p_hybrid_plast</code></pre>
             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
                    &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code># lm test for R^2 value
 test &lt;- lm(mean_log2fc ~ effect_size_species, data = plotdf)
 summary(test)</code></pre>
@@ -2401,10 +2941,10 @@ p_parent_lev</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/volcano-parent-level-vs-target-level-1.png" alt="" width="672" /></p>
 <pre class="r"><code>plotdf &lt;- regdf |&gt; filter(environment != &quot;YPD&quot;) |&gt; 
   inner_join(y = finaldf,
@@ -2422,12 +2962,13 @@ p_parent_lev</code></pre>
             by = c(&quot;regulator&quot;=&quot;gene_name&quot;,
                    &quot;environment&quot;=&quot;experiment&quot;))</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code># lm test for R^2 value
 test &lt;- lm(mean_log2fc ~ effect_size_allele, data = plotdf)
 summary(test)</code></pre>
@@ -2467,10 +3008,10 @@ p_hybrid_lev</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/volcano-hybrid-level-vs-target-level-1.png" alt="" width="672" /></p>
 <p>All 4 plots:</p>
 <pre class="r"><code>p &lt;- ggarrange(p_parent_lev, p_hybrid_lev,
@@ -2480,38 +3021,38 @@ p_hybrid_lev</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 12 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <pre><code>## `geom_smooth()` using formula = &#39;y ~ x&#39;</code></pre>
 <pre><code>## Warning: Removed 12 rows containing non-finite outside the scale range
 ## (`stat_smooth()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_point()`).</code></pre>
-<pre><code>## Warning: Removed 12 rows containing missing values or values outside the scale range
-## (`geom_text()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_point()`).</code></pre>
+<pre><code>## Warning: Removed 12 rows containing missing values or values outside the
+## scale range (`geom_text()`).</code></pre>
 <pre class="r"><code>p</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/volcano-4plots-1.png" alt="" width="672" /></p>
 <pre class="r"><code>pdf(&quot;paper_figures/Supplement/regulator_level.pdf&quot;,
@@ -2562,9 +3103,12 @@ p2 &lt;- ggplot(plotdf, aes(x = log2(var_expr_cer))) +
   xlab(&quot;Var Expression (log2)&quot;)
 annotate_figure(ggarrange(p1, p2, common.legend = TRUE,
                           legend = &quot;right&quot;, ncol = 1, nrow = 2), top = &quot;Scer&quot;)</code></pre>
-<pre><code>## Warning: Removed 2 rows containing non-finite outside the scale range (`stat_density()`).
-## Removed 2 rows containing non-finite outside the scale range (`stat_density()`).
-## Removed 2 rows containing non-finite outside the scale range (`stat_density()`).</code></pre>
+<pre><code>## Warning: Removed 2 rows containing non-finite outside the scale range
+## (`stat_density()`).
+## Removed 2 rows containing non-finite outside the scale range
+## (`stat_density()`).
+## Removed 2 rows containing non-finite outside the scale range
+## (`stat_density()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/variance-1.png" alt="" width="672" /></p>
 <pre class="r"><code># Var/Mean by plasticity category, Spar
 p1 &lt;- ggplot(plotdf, aes(x = log2(mean_expr_par))) + 
@@ -2583,8 +3127,10 @@ annotate_figure(ggarrange(p1, p2, common.legend = TRUE,
                           legend = &quot;right&quot;, ncol = 1, nrow = 2), top = &quot;Spar&quot;)</code></pre>
 <pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
 ## (`stat_density()`).</code></pre>
-<pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range (`stat_density()`).
-## Removed 4 rows containing non-finite outside the scale range (`stat_density()`).</code></pre>
+<pre><code>## Warning: Removed 4 rows containing non-finite outside the scale range
+## (`stat_density()`).
+## Removed 4 rows containing non-finite outside the scale range
+## (`stat_density()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/variance-2.png" alt="" width="672" /></p>
 </div>
 <div id="ptr2-regulators-in-hap4" class="section level3">
@@ -2593,11 +3139,12 @@ annotate_figure(ggarrange(p1, p2, common.legend = TRUE,
   dplyr::select(regulator) |&gt; pull() |&gt; unique()
 plotGenes(test_idxs, .experiment_name = &quot;HAP4&quot;, .quartet = TRUE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/ptr2-regulators-1.png" alt="" width="672" /></p>
 <pre class="r"><code>test_genes &lt;- left_join(tibble(systematic = test_idxs),
                         y = dplyr::select(yeastract_lookup, systematic, common),
@@ -2613,11 +3160,12 @@ for (g in test_genes$common) {
                              .plot_titles = paste0(g, &quot;, regulates PTR2\n in &quot;, test_e_name))
 }</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist[1:10],
           nrow = 2, ncol = ceiling(length(plotlist[1:10])/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/ptr2-regulators-2.png" alt="" width="672" /></p>
@@ -2640,8 +3188,8 @@ plotdf &lt;- ptr2_tfbsdf |&gt; group_by(TF, Species) |&gt;
 ## ℹ Summaries were computed grouped by TF and Species.
 ## ℹ Output is grouped by TF.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(TF, Species))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(TF, Species))` for per-operation
+##   grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>plotdf$conservation &lt;- if_else(plotdf$Scer == 0, true = &quot;Spar&quot;,
                                false = if_else(plotdf$Spar == 0,
                                                true = &quot;Scer&quot;,
@@ -2662,11 +3210,12 @@ both_idxs &lt;- plotdf |&gt; filter(conservation == &quot;both&quot;) |&gt;
 plotGenes(both_idxs, .experiment_name = &quot;HAP4&quot;,
                     .plot_titles = c(&quot;TFs with binding sites in \nPTR2 intergenic in both species&quot;), .quartet = TRUE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/ptr2-tfbs-1.png" alt="" width="672" /></p>
 <pre class="r"><code># Scer unique
 plotlist &lt;- vector(mode = &quot;list&quot;, length = length(Scer_idxs))
@@ -2680,11 +3229,12 @@ for (g in Scer_idxs) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/ptr2-tfbs-2.png" alt="" width="672" /></p>
@@ -2701,11 +3251,12 @@ for (g in Spar_idxs) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/ptr2-tfbs-3.png" alt="" width="672" />
@@ -2754,11 +3305,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist[1:12],
           nrow = 2, ncol = ceiling(length(plotlist[1:12])/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-HSF1-Heat-protein-1.png" alt="" width="672" /></p>
@@ -2783,8 +3335,8 @@ plotdf &lt;- hsp60_tfbsdf |&gt; group_by(TF, Species) |&gt;
 ## ℹ Summaries were computed grouped by TF and Species.
 ## ℹ Output is grouped by TF.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(TF, Species))` for per-operation grouping
-##   (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(TF, Species))` for per-operation
+##   grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>plotdf$conservation &lt;- if_else(plotdf$Scer == 0, true = &quot;Spar&quot;,
                                false = if_else(plotdf$Spar == 0,
                                                true = &quot;Scer&quot;,
@@ -2805,11 +3357,12 @@ both_idxs &lt;- plotdf |&gt; filter(conservation == &quot;both&quot;) |&gt;
 plotGenes(both_idxs, .experiment_name = &quot;Heat&quot;,
                     .plot_titles = c(&quot;TFs with binding sites in \nPTR2 intergenic in both species&quot;), .quartet = TRUE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/hsp60-tfbs-1.png" alt="" width="672" /></p>
 <pre class="r"><code># Scer unique
 plotlist &lt;- vector(mode = &quot;list&quot;, length = length(Scer_idxs))
@@ -2825,11 +3378,12 @@ for (g in Scer_idxs) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/hsp60-tfbs-2.png" alt="" width="672" /></p>
@@ -2855,11 +3409,12 @@ for (g in Spar_idxs) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/hsp60-tfbs-3.png" alt="" width="672" /></p>
@@ -2870,11 +3425,12 @@ differences in TFBS content between species than PTR2</p>
 plotGenes(c(&quot;YFL014W&quot;, &quot;YMR251W-A&quot;, &quot;YPR149W&quot;), .experiment_name = &quot;CC&quot;,
           .plot_titles = c(&quot;HOR7, NCE102, and HSP12 \n(GO: plasma membrane organization)\n in HU Shock&quot;), .quartet = TRUE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-YRR1-CC-1.png" alt="" width="672" /></p>
 <p>YRR1 also regulates some genes involved in generation of precursor
 metabolites and energy:</p>
@@ -2903,11 +3459,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-YRR1-CC-metabolites-1.png" alt="" width="672" /></p>
@@ -2947,11 +3504,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-YAP1-CC-metabolites-1.png" alt="" width="672" /></p>
@@ -2984,11 +3542,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 1, ncol = length(plotlist))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-PDR1-CC-protein-folding-1.png" alt="" width="672" /></p>
@@ -3019,11 +3578,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 1, ncol = length(plotlist))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-SWI4-CC-DNAmet-1.png" alt="" width="672" /></p>
@@ -3062,11 +3622,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-RPN4-CC-stress-1.png" alt="" width="672" />
@@ -3099,11 +3660,12 @@ for (g in test_genes$common) {
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
 ## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <pre class="r"><code>ggarrange(plotlist = plotlist,
           nrow = 2, ncol = ceiling(length(plotlist)/2))</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-RPN4-CC-protein-1.png" alt="" width="672" /></p>
@@ -3111,15 +3673,15 @@ for (g in test_genes$common) {
 <pre class="r"><code>plotGenes(.gene_idxs = c(&quot;YAL038W&quot;, &quot;YHR174W&quot;), .experiment_name = &quot;CC&quot;,
           .plot_titles = c(&quot;CDC19 and ENO2\n in PDR3 regulon \n(GO: metabolism)\n in HU Shock&quot;), .quartet = FALSE)</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/regulon-avg-expr-examples-PDR3-CC-1.png" alt="" width="672" />
 These two are both highly expressed, higher in Scer, and have Scer-only
 spike early</p>
-</div>
 </div>
 <div
 id="is-there-a-relationship-between-level-and-plasticity-divergence-when-they-are-both-in-cis"
@@ -3149,7 +3711,8 @@ ggplot(plotdf, aes(x = cis_level, y = cor_hybrid)) +
 ggplot(plotdf, aes(x = cis_level, y = ABC_hybrid)) +
   geom_boxplot(aes(color = cis_level)) +
   stat_compare_means()</code></pre>
-<pre><code>## Warning: Removed 1 row containing non-finite outside the scale range (`stat_boxplot()`).
+<pre><code>## Warning: Removed 1 row containing non-finite outside the scale range
+## (`stat_boxplot()`).
 ## Removed 1 row containing non-finite outside the scale range
 ## (`stat_compare_means()`).</code></pre>
 <p><img src="Fig_yeastract_files/figure-html/cis-level-plasticity-2.png" alt="" width="672" /></p>

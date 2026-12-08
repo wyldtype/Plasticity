@@ -368,10 +368,10 @@ scripts (also as Supplementary Table 1)</p>
 <pre class="r"><code>sapply(c(&quot;dplyr&quot;, &quot;purrr&quot;, &quot;tidyr&quot;, &quot;ggpubr&quot;, &quot;readr&quot;,
          &quot;data.table&quot;, &quot;ggplot2&quot;, &quot;data.table&quot;, 
          &quot;matrixStats&quot;), require, character.only=TRUE)</code></pre>
-<pre><code>##       dplyr       purrr       tidyr      ggpubr       readr  data.table 
-##        TRUE        TRUE        TRUE        TRUE        TRUE        TRUE 
-##     ggplot2  data.table matrixStats 
-##        TRUE        TRUE        TRUE</code></pre>
+<pre><code>##       dplyr       purrr       tidyr      ggpubr       readr 
+##        TRUE        TRUE        TRUE        TRUE        TRUE 
+##  data.table     ggplot2  data.table matrixStats 
+##        TRUE        TRUE        TRUE        TRUE</code></pre>
 <pre class="r"><code>source(&quot;functions_for_figure_scripts.R&quot;)</code></pre>
 <p>Defining our color schemes and category names to be used throughout
 the paper figures</p>
@@ -408,7 +408,6 @@ colordf &lt;- bind_rows(group4_colordf, experiment_colordf, plasticity_colordf)<
 <h2>Creating final dataframe</h2>
 <p>Loading heiarchical clustering and DESeq2 model outputs:</p>
 <pre class="r"><code>load(&quot;data_files/CorrelationClustering3Disp.RData&quot;)
-load(&quot;data_files/CorrelationClustering3Disp_Allele.RData&quot;)
 load(&quot;data_files/single_gene_models.RData&quot;)
 load(&quot;data_files/Cleaned_Count_Data.RData&quot;)
 load(&quot;data_files/Cleaned_Counts.RData&quot;)
@@ -444,17 +443,18 @@ omit_list &lt;- c(&quot;YLR078C&quot;, &quot;YLR077W&quot;, &quot;YLR074C&quot;,
                &quot;YNL247W&quot;, &quot;YNL244C&quot;)
 finaldf |&gt; filter(experiment == &quot;CC&quot; &amp; gene_name %in% omit_list)</code></pre>
 <pre><code>## # A tibble: 8 × 8
-##   gene_name experiment effect_size_allele effect_size_species padj_allele
-##   &lt;chr&gt;     &lt;chr&gt;                   &lt;dbl&gt;               &lt;dbl&gt;       &lt;dbl&gt;
-## 1 YLR072W   CC                       8.76             -0.0546  1.19 e- 27
-## 2 YLR073C   CC                       9.16              0.424   2.60 e- 16
-## 3 YLR074C   CC                       9.85             -0.0309  4.67 e- 40
-## 4 YLR075W   CC                       8.26             -0.469   5.33 e-139
-## 5 YLR077W   CC                      42.4               0.930   1.000e+  0
-## 6 YLR078C   CC                      42.9               0.469   1.000e+  0
-## 7 YNL247W   CC                      12.0               0.429   4.31 e- 30
-## 8 YNL244C   CC                       8.70             -0.717   1.81 e-186
-## # ℹ 3 more variables: padj_species &lt;dbl&gt;, cer &lt;dbl&gt;, par &lt;dbl&gt;</code></pre>
+##   gene_name experiment effect_size_allele effect_size_species
+##   &lt;chr&gt;     &lt;chr&gt;                   &lt;dbl&gt;               &lt;dbl&gt;
+## 1 YLR072W   CC                       8.76             -0.0546
+## 2 YLR073C   CC                       9.16              0.424 
+## 3 YLR074C   CC                       9.85             -0.0309
+## 4 YLR075W   CC                       8.26             -0.469 
+## 5 YLR077W   CC                      42.4               0.930 
+## 6 YLR078C   CC                      42.9               0.469 
+## 7 YNL247W   CC                      12.0               0.429 
+## 8 YNL244C   CC                       8.70             -0.717 
+## # ℹ 4 more variables: padj_allele &lt;dbl&gt;, padj_species &lt;dbl&gt;,
+## #   cer &lt;dbl&gt;, par &lt;dbl&gt;</code></pre>
 <pre class="r"><code>dim(finaldf)</code></pre>
 <pre><code>## [1] 25264     8</code></pre>
 <pre class="r"><code>finaldf &lt;- finaldf |&gt; filter(!(experiment == &quot;CC&quot; &amp; gene_name %in% omit_list))
@@ -707,9 +707,6 @@ round(p_none/sum(p_none), digits = 2)</code></pre>
 ##   1 0.04 0.46 0.09
 ##   2 0.02 0.03 0.13</code></pre>
 <pre class="r"><code># proportions are the same between the three groups</code></pre>
-<p>Adding hybrid clustering results for cis/trans test:</p>
-<pre class="r"><code>finaldf &lt;- clusterdf_hyb |&gt; dplyr::rename(c(&quot;gene_name&quot;=&quot;gene_ID&quot;, &quot;hyc&quot;=&quot;cer&quot;, &quot;hyp&quot;=&quot;par&quot;)) |&gt; 
-  right_join(y = finaldf, by = c(&quot;experiment&quot;, &quot;gene_name&quot;))</code></pre>
 <p>Numbers for the workflow figure:</p>
 <pre class="r"><code>### numbers for workflow figure
 nrow(finaldf) # for workflow figure E</code></pre>
@@ -735,20 +732,17 @@ min(n_per_experiment)</code></pre>
 finaldf |&gt; group_by(experiment) |&gt; 
   summarise(n_cer_lowvar = sum(cer == 0),
             n_par_lowvar = sum(par == 0),
-            n_hyc_lowvar = sum(hyc == 0),
-            n_hyp_lowvar = sum(hyp == 0),
             n_genes = n()*2) |&gt; 
   mutate(pct_low_var = (n_cer_lowvar + n_par_lowvar)/n_genes)</code></pre>
-<pre><code>## # A tibble: 6 × 7
-##   experiment n_cer_lowvar n_par_lowvar n_hyc_lowvar n_hyp_lowvar n_genes
-##   &lt;chr&gt;             &lt;int&gt;        &lt;int&gt;        &lt;int&gt;        &lt;int&gt;   &lt;dbl&gt;
-## 1 CC                  315          617           48           41    7904
-## 2 Cold               1585         2148         1845         1812    8102
-## 3 HAP4                971          850          789          799    8572
-## 4 Heat                833         1207          808          961    8344
-## 5 LowN               1300         1196         1339         1336    8824
-## 6 LowPi               372          253          390          335    8766
-## # ℹ 1 more variable: pct_low_var &lt;dbl&gt;</code></pre>
+<pre><code>## # A tibble: 6 × 5
+##   experiment n_cer_lowvar n_par_lowvar n_genes pct_low_var
+##   &lt;chr&gt;             &lt;int&gt;        &lt;int&gt;   &lt;dbl&gt;       &lt;dbl&gt;
+## 1 CC                  315          617    7904      0.118 
+## 2 Cold               1585         2148    8102      0.461 
+## 3 HAP4                971          850    8572      0.212 
+## 4 Heat                833         1207    8344      0.244 
+## 5 LowN               1300         1196    8824      0.283 
+## 6 LowPi               372          253    8766      0.0713</code></pre>
 <div
 id="how-the-choice-of-effect-size-threshold-influence-level-divergence"
 class="section level3">

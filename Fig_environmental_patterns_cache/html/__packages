@@ -37,3 +37,6 @@ igraph
 zoo
 lmtest
 waffle
+lme4
+dotwhisker
+broom.mixed

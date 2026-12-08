@@ -374,7 +374,7 @@ nGenes &lt;- finaldf$gene_name |&gt; unique() |&gt; length() # for exact tests
 goslim_full &lt;- goslim
 goslim &lt;- filter(goslim, GO_aspect == &quot;P&quot;)</code></pre>
 <pre class="r"><code>environmentName(environment(select)) # should be dplyr</code></pre>
-<pre><code>## [1] &quot;MASS&quot;</code></pre>
+<pre><code>## [1] &quot;dplyr&quot;</code></pre>
 <pre class="r"><code>environmentName(environment(degree)) # should be igraph</code></pre>
 <pre><code>## [1] &quot;circlize&quot;</code></pre>
 <div
@@ -406,11 +406,12 @@ gene_idxs &lt;- filter(plotdf, experiment == &quot;CC&quot; &amp; membrane_trans
   dplyr::select(ORF) |&gt; pull()
 plotGenes(gene_idxs, .experiment_name = &quot;CC&quot;) # 1-2 divergers</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by group_id, experiment, and time_point_num.
+## ℹ Summaries were computed grouped by group_id, experiment, and
+##   time_point_num.
 ## ℹ Output is grouped by group_id and experiment.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(group_id, experiment, time_point_num))`
+##   for per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
 <p><img src="Fig_gene_ontology_files/figure-html/membrane-transporters-1.png" alt="" width="672" /></p>
 <pre class="r"><code>plotdf$div12 &lt;- plotdf$cer == 1 &amp; plotdf$par == 2
 plotdf |&gt; filter(experiment == &quot;CC&quot;) |&gt; 
@@ -497,20 +498,20 @@ test &lt;- getGOSlimDf(.idxs = c(&quot;YGR192C&quot;, &quot;YJR009C&quot;, &quot
                     .group_name = &quot;tdhs&quot;, .min_hits = 1)
 test</code></pre>
 <pre><code>## # A tibble: 12 × 6
-##    term                          group_count overall_count exact_pval sig   genes
-##    &lt;chr&gt;                               &lt;dbl&gt;         &lt;int&gt;      &lt;dbl&gt; &lt;lgl&gt; &lt;chr&gt;
-##  1 biosynthetic process                    3           973 0.00800    FALSE YGR1…
-##  2 carbohydrate metabolic proce…           3           106 0.0000101  TRUE  YGR1…
-##  3 catabolic process                       3           615 0.00202    FALSE YGR1…
-##  4 cell death                              2            23 0.0000641  TRUE  YGR1…
-##  5 cellular nitrogen compound m…           3          1386 0.0232     FALSE YGR1…
-##  6 generation of precursor meta…           3           115 0.0000129  TRUE  YGR1…
-##  7 monoatomic ion transport                1            71 0.0432     FALSE YGR1…
-##  8 monocarboxylic acid metaboli…           3           105 0.00000980 TRUE  YGR1…
-##  9 nucleobase-containing compou…           3           165 0.0000384  TRUE  YGR1…
-## 10 nucleobase-containing small …           3           172 0.0000436  TRUE  YGR1…
-## 11 small molecule metabolic pro…           3           556 0.00149    FALSE YGR1…
-## 12 transport                               1           874 0.448      FALSE YGR1…</code></pre>
+##    term           group_count overall_count exact_pval sig   genes
+##    &lt;chr&gt;                &lt;dbl&gt;         &lt;int&gt;      &lt;dbl&gt; &lt;lgl&gt; &lt;chr&gt;
+##  1 biosynthetic …           3           973 0.00800    FALSE YGR1…
+##  2 carbohydrate …           3           106 0.0000101  TRUE  YGR1…
+##  3 catabolic pro…           3           615 0.00202    FALSE YGR1…
+##  4 cell death               2            23 0.0000641  TRUE  YGR1…
+##  5 cellular nitr…           3          1386 0.0232     FALSE YGR1…
+##  6 generation of…           3           115 0.0000129  TRUE  YGR1…
+##  7 monoatomic io…           1            71 0.0432     FALSE YGR1…
+##  8 monocarboxyli…           3           105 0.00000980 TRUE  YGR1…
+##  9 nucleobase-co…           3           165 0.0000384  TRUE  YGR1…
+## 10 nucleobase-co…           3           172 0.0000436  TRUE  YGR1…
+## 11 small molecul…           3           556 0.00149    FALSE YGR1…
+## 12 transport                1           874 0.448      FALSE YGR1…</code></pre>
 <p>Manually selecting groups of terms related to broader but meaningful
 biological processes.</p>
 <pre class="r"><code># @input: GOslim enrichment results df for one ccm, character vector of GOslim terms to combine
@@ -727,12 +728,13 @@ GOgriddf &lt;- group_by(GOdf, regulator, regulator_common, environment) |&gt;
   summarise(nTargets = n()) |&gt; 
   ungroup()</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code>GOlist &lt;- purrr::map2(GOgriddf$regulator, GOgriddf$environment, \(tf, e) {
   tf_common &lt;- GOdf |&gt; filter(regulator == tf) |&gt; dplyr::select(regulator_common) |&gt; 
     pull() |&gt; unique()
@@ -762,12 +764,13 @@ GOgriddf &lt;- group_by(GOdf_conserved, regulator, regulator_common, environment
   summarise(nTargets = n()) |&gt; 
   ungroup()</code></pre>
 <pre><code>## `summarise()` has regrouped the output.
-## ℹ Summaries were computed grouped by regulator, regulator_common, and
-##   environment.
+## ℹ Summaries were computed grouped by regulator, regulator_common,
+##   and environment.
 ## ℹ Output is grouped by regulator and regulator_common.
 ## ℹ Use `summarise(.groups = &quot;drop_last&quot;)` to silence this message.
-## ℹ Use `summarise(.by = c(regulator, regulator_common, environment))` for
-##   per-operation grouping (`?dplyr::dplyr_by`) instead.</code></pre>
+## ℹ Use `summarise(.by = c(regulator, regulator_common,
+##   environment))` for per-operation grouping (`?dplyr::dplyr_by`)
+##   instead.</code></pre>
 <pre class="r"><code>GOlist &lt;- purrr::map2(GOgriddf$regulator, GOgriddf$environment, \(tf, e) {
   tf_common &lt;- GOdf_conserved |&gt; filter(regulator == tf) |&gt; dplyr::select(regulator_common) |&gt; 
     pull() |&gt; unique()
