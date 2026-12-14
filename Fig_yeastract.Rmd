@@ -767,7 +767,7 @@ pathdf <- purrr::map2(path_list, names(path_list), \(p, e) {
   return(outdf)
 }) |> purrr::reduce(.f = bind_rows) 
 # adding regulator plasticity
-test <- pathdf |> 
+pathdf <- pathdf |> 
   left_join(dplyr::select(yeastract_lookup, common, systematic),
             by = c("regulator"="common")) |> 
   dplyr::rename(c("regulator_systematic"="systematic")) |> 
@@ -776,7 +776,7 @@ test <- pathdf |>
                    "regulator_systematic"="gene_name")) |> 
   dplyr::rename("regulator_plasticity"="plasticity")
 # adding target plasticity
-test <- test |> 
+pathdf <- pathdf |> 
   left_join(dplyr::select(yeastract_lookup, common, systematic),
             by = c("target"="common")) |> 
   dplyr::rename(c("target_systematic"="systematic")) |> 
@@ -789,17 +789,18 @@ test <- test |>
 Stacked bars of plasticity conservation for genes with and without paths from regulators
 
 ```{r}
-plotdf <- test |> group_by(target, target_plasticity,
+nPathdf <- pathdf |> group_by(target, target_plasticity,
                            environment, regulator_plasticity) |> 
   summarize(nPaths = sum(nPaths)) |> 
   pivot_wider(id_cols = c("target", "target_plasticity", "environment"),
               names_from = "regulator_plasticity",
               values_from = "nPaths") |> 
   drop_na() # NA are lowly expressed genes in finaldf
-plotdf$hasPath <- plotdf$conserved + plotdf$diverged > 0
-plotdf_counts <- plotdf |> group_by(environment, hasPath) |> 
+nPathdf$hasPath <- nPathdf$conserved + nPathdf$diverged > 0
+nPathdf$nRegulators <- nPathdf$conserved + nPathdf$diverged
+nPathdf_counts <- nPathdf |> group_by(environment, hasPath) |> 
   summarise(n = n())
-ggplot(plotdf, aes(x = hasPath)) +
+ggplot(nPathdf, aes(x = hasPath)) +
   geom_bar(aes(fill = target_plasticity),
            position = "fill", stat = "count") +
   facet_wrap(~factor(environment, levels = ExperimentNames,
@@ -809,7 +810,7 @@ ggplot(plotdf, aes(x = hasPath)) +
                                "diverged"="grey20")) +
   theme_classic() +
   ylim(c(0, 1.3)) +
-  geom_text(data = plotdf_counts,
+  geom_text(data = nPathdf_counts,
              aes(x = hasPath, y = 1.2,
                  label = paste0("n = ", n)))
 ```
@@ -818,48 +819,164 @@ ggplot(plotdf, aes(x = hasPath)) +
 
 In the three examples above, we see that the regulons appear to have more conserved plasticity than their regulators, but this isn't necessarily true anymore outside the home environment. How general is this pattern?
 
-## Logit models
+## Descriptive plots of number of paths versus plasticity divergence
 
-In these models, we will assess if plasticity divergence can be predicted for target genes based on the number of diverged vs conserved regulators that have a path to each target (for genes that are the targets of at least one path) or simply the status of whether or not the gene is targeted by any regulators.
-
-$$ D_{ij} \sim E_j + nDivRegs_{ij} + nConsRegs_{ij} + hasPath_{ij} $$
+### Home environment
 
 ```{r}
-library(dotwhisker)
-library(broom.mixed)
-library(lme4)
-dw_xlims <- c(-0.1, 0.7)
-moddf <- plotdf |> mutate(
-  target_plasticity = if_else(target_plasticity == "conserved",
-                              true = 1, false = 0))
-mod <- glmer(target_plasticity ~ conserved + 
-               diverged + hasPath + (1|environment) + (1|hasPath:environment),
-                data = moddf, family = binomial(link = "logit"))
-home_df <- tidy(mod, effects = "fixed", conf.int = TRUE) 
-p_home <- home_df |> 
-  dwplot(vline = geom_vline(xintercept = 0, linetype = "dashed",
-                            color = "grey20"),
-         dot_args = list(color = "black"),
-         whisker_args = list(color = "black")) +
-  theme_bw() +
-  theme(legend.position = "none") +
-  xlim(dw_xlims) +
-  ggtitle("Probability of plasticity divergence\nin the home environment")
+library(forcats)
+library(RColorBrewer)
+plotdf_counts <- nPathdf |> 
+  group_by(target_plasticity, environment) |> 
+  summarise(n = n())
+plotdf <- nPathdf
+plotdf$target_plasticity <- factor(plotdf$target_plasticity,
+                                   levels = c("diverged", "conserved"))
+plotdf$nRegulators <-  
+  as.factor(cut(nPathdf$nRegulators, 
+                breaks = c(-Inf, 0, 1, 2, 3, 4, 5, 6, 7, Inf),
+                labels = c("0", "1", "2", "3", "4", "5", "6", "7", ">7")))
+p_bar_home <- ggplot(plotdf, aes(y = target_plasticity)) +
+  geom_bar(aes(fill = fct_rev(nRegulators)), stat = "count",
+           position = "fill") +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  scale_fill_brewer(palette = "Spectral") +
+  #xlab("number of paths from regulator in home environment") +
+  labs(fill = "number of paths") +
+  theme_classic() +
+  geom_text(data = plotdf_counts,
+             aes(y = target_plasticity, x = 1.2,
+                 label = paste0("n = ", n)),
+            size = 2) +
+  xlim(c(0, 1.5)) +
+  xlab("proportion of genes") +
+  ylab("target gene plasticity in home environment")
+p_bar_home
 ```
-Repeating but replacing target plasticity with 
+
+### Alternative environment
 
 ```{r}
-consdf <- plotdf |> filter(target_plasticity == "conserved") |>
+consdf <- nPathdf |> filter(target_plasticity == "conserved") |>
   dplyr::select(target, environment) |> group_by(target) |> 
   summarise(cons_e_list = list(environment))
-moddf <- plotdf |> left_join(y = consdf, 
-                             by = "target",
-                             relationship = "many-to-one") |> 
+plotdf <- left_join(nPathdf, consdf, 
+                    by = "target", relationship = "many-to-one") |> 
   mutate(nConsAlt = length(setdiff(x = unlist(cons_e_list), 
                                    y = environment))) |> 
   unique()
-library(RColorBrewer)
-plotdf_counts <- moddf |> group_by(environment, hasPath) |> 
+plotdf$nRegulators <-  
+  as.factor(cut(nPathdf$nRegulators, 
+                breaks = c(-Inf, 0, 1, 2, 3, 4, 5, 6, 7, Inf),
+                labels = c("0", "1", "2", "3", "4", "5", "6", "7", ">7")))
+plotdf_counts <- plotdf |> 
+  group_by(nConsAlt, environment) |> 
+  summarise(n = n())
+p_bar_alt <- ggplot(plotdf, aes(y = nConsAlt)) +
+  geom_bar(aes(fill = fct_rev(nRegulators)), stat = "count",
+           position = "fill") +
+  facet_wrap(~factor(environment, levels = ExperimentNames,
+                     labels = LongExperimentNames)) +
+  scale_fill_brewer(palette = "Spectral") +
+  #xlab("number of paths from regulator in home environment") +
+  labs(fill = "number of paths") +
+  theme_classic() +
+  geom_text(data = plotdf_counts,
+             aes(y = nConsAlt, x = 1.2,
+                 label = paste0("n = ", n)),
+            size = 2) +
+  xlim(c(0, 1.5)) +
+  xlab("proportion of genes") +
+  ylab("number of alternative environments\nwhere the target gene has\nconserved plasticity")
+p_bar_alt
+```
+
+## Accompanying Logit models
+
+In these models, we will assess if plasticity divergence can be predicted for target genes based on the number of diverged vs conserved regulators that have a path to each target (for genes that are the targets of at least one path) or simply the number of regulators whether or not they are conserved.
+
+One model for each environment, to make sure results are consistent for each environment.
+
+First model: 
+
+$$ D_{i} \sim nDivRegs_{i} + nConsRegs_{i} $$
+```{r}
+library(broom)
+moddf <- nPathdf |> mutate(
+  target_plasticity = if_else(target_plasticity == "conserved",
+                              true = 1, false = 0))
+modEnvs <- ExperimentNames[ExperimentNames %in% moddf$environment]
+mod_list <- purrr::map(modEnvs, \(e) {
+  e_df <- moddf |> filter(environment == e)
+  glm(target_plasticity ~ conserved + diverged,
+        data = e_df, family = binomial(link = "logit"))
+})
+names(mod_list) <- modEnvs
+home_df <- purrr::map(mod_list, .f = tidy, 
+                      effects = "fixed", conf.int = TRUE) |> 
+  reduce(.f = bind_rows)
+home_df$environment <- rep(LongExperimentNames[ExperimentNames %in% modEnvs],
+                           each = 3)
+xlims <- c(-2, 2)
+plotdf <- home_df |> filter(term != "(Intercept)")
+p_home <- ggplot(plotdf, aes(x = estimate, 
+                              y = environment)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_point() +
+  geom_segment(aes(x = estimate - std.error,
+                   xend = estimate + std.error)) +
+  facet_wrap(~term) +
+  theme_bw() +
+  coord_cartesian(xlim = xlims) +
+  theme(legend.position = "none") +
+  ggtitle("Probability of plasticity conservation\nin the home environment")
+p_home
+```
+
+Second model, conserved and diverged regulators counted together: 
+
+$$ D_{i} \sim nRegs_{i} $$
+```{r}
+modEnvs <- ExperimentNames[ExperimentNames %in% moddf$environment]
+mod_list <- purrr::map(modEnvs, \(e) {
+  e_df <- moddf |> filter(environment == e)
+  glm(target_plasticity ~ nRegulators,
+        data = e_df, family = binomial(link = "logit"))
+})
+names(mod_list) <- modEnvs
+home_df <- purrr::map(mod_list, .f = tidy, conf.int = TRUE) |> 
+  reduce(.f = bind_rows)
+home_df$environment <- rep(LongExperimentNames[ExperimentNames %in% modEnvs],
+                           each = 2)
+plotdf <- home_df |> filter(term != "(Intercept)")
+xlims <- c(-0.1, 1.5)
+p_home <- ggplot(plotdf, aes(x = estimate, 
+                              y = environment)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_point() +
+  geom_segment(aes(x = estimate - std.error,
+                   xend = estimate + std.error)) +
+  theme_bw() +
+  coord_cartesian(xlim = xlims) +
+  theme(legend.position = "none") +
+  ggtitle("Probability of plasticity conservation\nin the home environment")
+p_home
+```
+
+Repeating with number of alternative environments with conserved plasticity as the response variable:
+
+```{r}
+moddf <- nPathdf |> mutate(
+  target_plasticity = if_else(target_plasticity == "conserved",
+                              true = 1, false = 0)) |> 
+  left_join(y = consdf, 
+            by = "target",
+            relationship = "many-to-one") |> 
+  mutate(nConsAlt = length(setdiff(x = unlist(cons_e_list), 
+                                   y = environment))) |> 
+  unique()
+nPathdf_counts <- moddf |> group_by(environment, hasPath) |> 
   summarise(n = n())
 ggplot(moddf, aes(x = hasPath)) +
   geom_bar(aes(fill = factor(nConsAlt)), stat = "count",
@@ -870,32 +987,44 @@ ggplot(moddf, aes(x = hasPath)) +
   xlab("has path from regulator in home environment") +
   labs(fill = "number of alternative\nenvironments with\nconserved plasticity") +
   theme_classic() +
-  geom_text(data = plotdf_counts,
+  geom_text(data = nPathdf_counts,
              aes(x = hasPath, y = 1.2,
                  label = paste0("n = ", n)))
 ```
 
 
 ```{r}
-mod <- glmer(cbind(nConsAlt, 5 - nConsAlt) ~ conserved + 
-               diverged + hasPath + (1|environment) + (1|hasPath:environment),
-                data = moddf, family = binomial(link = "logit"))
-alt_df <- tidy(mod, effects = "fixed", conf.int = TRUE)
-p_alt <- alt_df |> 
-  dwplot(vline = geom_vline(xintercept = 0, linetype = "dashed",
-                            color = "grey20"),
-         dot_args = list(color = "black"),
-         whisker_args = list(color = "black")) +
-  theme_bw() + 
-  xlim(dw_xlims) +
-  ggtitle("Probability of plasticity divergence\nin the five alternative environments")
+mod_list <- purrr::map(modEnvs, \(e) {
+  e_df <- moddf |> filter(environment == e)
+  glm(cbind(nConsAlt, 5 - nConsAlt) ~ nRegulators,
+        data = e_df, family = binomial(link = "logit"))
+})
+names(mod_list) <- modEnvs
+alt_df <- purrr::map(mod_list, .f = tidy, conf.int = TRUE) |> 
+  reduce(.f = bind_rows)
+alt_df$environment <- rep(LongExperimentNames[ExperimentNames %in% modEnvs],
+                           each = 2)
+plotdf <- alt_df |> filter(term != "(Intercept)")
+xlims <- c(-0.25, 0.25)
+p_alt <- ggplot(plotdf, aes(x = estimate, 
+                              y = environment)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_point() +
+  geom_segment(aes(x = estimate - std.error,
+                   xend = estimate + std.error)) +
+  theme_bw() +
+  coord_cartesian(xlim = xlims) +
+  theme(legend.position = "none") +
+  ggtitle("Probability of plasticity conservation\nin the five alternative environments")
+p_alt
 ```
 
 Outputting figure
 
 ```{r}
-ggarrange(p_home, p_alt, nrow = 2, ncol = 1)
-ggsave("paper_figures/Yeastract/home_alt_dwplot.pdf", width = 5, height = 7)
+ggarrange(p_bar_home, p_bar_alt,
+          p_home, p_alt, nrow = 2, ncol = 2, common.legend = TRUE)
+ggsave("paper_figures/Yeastract/home_alt_dwplot.pdf", width = 15, height = 7)
 ```
 
 ## Supplemental Table 4: regulators and their regulons in each environment
